@@ -14,12 +14,12 @@ import type { SchemaInput } from '../schema/types';
  * file holds; the config unwraps a module's default export and skips a
  * document that is not an object.
  */
-export type ConfigReader = (filePath: string) => Promise<unknown>;
+export type Reader = (filePath: string) => Promise<unknown>;
 
 /**
- * Synchronous twin of {@link ConfigReader}, used by `loadSync`.
+ * Synchronous twin of {@link Reader}, used by `loadSync`.
  */
-export type ConfigReaderSync = (filePath: string) => unknown;
+export type ReaderSync = (filePath: string) => unknown;
 
 export type ConfigOptions = {
     /**
@@ -45,11 +45,11 @@ export type ConfigOptions = {
     /**
      * default: locter's `read`
      */
-    read?: ConfigReader,
+    read?: Reader,
     /**
      * default: locter's `readSync`
      */
-    readSync?: ConfigReaderSync
+    readSync?: ReaderSync
 };
 
 /**

@@ -40,9 +40,9 @@ import type {
     ConfigLoadOptions,
     ConfigLoadResult,
     ConfigOptions,
-    ConfigReader,
-    ConfigReaderSync,
     IConfig,
+    Reader,
+    ReaderSync,
 } from './types';
 
 /**
@@ -201,9 +201,9 @@ export class Config<T> implements IConfig<T> {
 
     protected readonly keys : ConfigKey[];
 
-    protected readonly read : ConfigReader;
+    protected readonly read : Reader;
 
-    protected readonly readSync : ConfigReaderSync;
+    protected readonly readSync : ReaderSync;
 
     protected readonly container : Container;
 
