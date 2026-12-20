@@ -1566,6 +1566,31 @@ describe('keys named like inherited members', () => {
     });
 });
 
+describe('JSON Schema default isolation', () => {
+    it('should not let a mutated export change the next load', () => {
+        const config = defineConfig<{ tags: Record<string, string>, list: string[] }>({
+            tags: {
+                validator: createValidator(z.record(z.string(), z.string())),
+                description: 'Labels.',
+                default: { tier: 'free' },
+            },
+            list: {
+                validator: createValidator(z.array(z.string())),
+                description: 'A list.',
+                default: ['a'],
+            },
+        });
+
+        const document = config.toJSONSchema({ title: 'app' }) as { properties: Record<string, { default: any }> };
+
+        document.properties.tags!.default.tier = 'mutated';
+        document.properties.list!.default.push('mutated');
+
+        expect(config.loadSync({ env: {} }).data).toEqual({ tags: { tier: 'free' }, list: ['a'] });
+        expect(config.toJSONSchema({ title: 'app' })).toMatchObject({ properties: { tags: { default: { tier: 'free' } }, list: { default: ['a'] } } });
+    });
+});
+
 describe('result isolation', () => {
     it('should return pristine values after a result was mutated', async () => {
         const overrides = { tags: { tier: 'gold' } };

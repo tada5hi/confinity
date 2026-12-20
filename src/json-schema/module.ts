@@ -7,6 +7,7 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import { isObject } from 'validup';
+import { copy } from '../config/copy';
 import { isSchemaEntryInput } from '../entry/check';
 import { describeSchemaEntry } from '../entry/describe';
 import { OptionsError } from '../errors';
@@ -64,7 +65,8 @@ function buildProperty<T, K extends keyof T>(
     const value : unknown = entry.default;
 
     if (typeof value !== 'undefined' && typeof value !== 'function') {
-        property.default = value;
+        // copied, so mutating the exported document cannot reach the schema
+        property.default = copy(value);
     }
 
     if (typeof entry.env !== 'undefined') {
