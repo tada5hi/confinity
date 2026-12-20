@@ -31,7 +31,7 @@ import { mergeSchemaData } from '../source/merge';
 import { resolveSchemaData } from '../source/resolve';
 import type { SchemaEnvFailure } from '../source/types';
 import { mountSchema } from '../validation/module';
-import { findSchemaRequiredMissing } from '../validation/required';
+import { findRequiredMissing } from '../validation/required';
 import { copy } from './copy';
 import { prepareSchema } from './prepare';
 import { sanitize } from './sanitize';
@@ -542,8 +542,8 @@ export class Config<T> implements IConfig<T> {
      * The required keys no source supplied. A `when` reads the document
      * through its resolvers, and when validation refused the document, that
      * is an UNVALIDATED document, over which one of them may well throw: that
-     * failure says nothing new, so the check is dropped rather than allowed
-     * to replace the issues collected so far. An unreadable variable alone
+     * failure says nothing new, so only that key's check is dropped and every
+     * other required key is still checked. An unreadable variable alone
      * leaves a validated document behind, so a `when` throwing over it is a
      * fault of its own and propagates.
      */
@@ -552,15 +552,7 @@ export class Config<T> implements IConfig<T> {
         source: SchemaRequiredSource<T>,
         unvalidated: boolean,
     ) : SchemaRequiredMissing[] {
-        try {
-            return findSchemaRequiredMissing(this.schema, data, { source });
-        } catch (error) {
-            if (unvalidated) {
-                return [];
-            }
-
-            throw error;
-        }
+        return findRequiredMissing(this.schema, data, { source }, unvalidated);
     }
 
     /**

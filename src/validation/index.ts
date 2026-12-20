@@ -6,4 +6,4 @@
  */
 
 export * from './module';
-export * from './required';
+export { assertSchemaRequired, findSchemaRequiredMissing } from './required';

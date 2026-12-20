@@ -748,6 +748,43 @@ describe('a throwing `when`', () => {
         expect(error.issues.map((issue) => issue.path)).toEqual(['mode']);
     });
 
+    it('should keep every other missing key when a `when` throws over a refused document', async () => {
+        const mixed = defineConfig<{
+            mode: string, 
+            token: string, 
+            secret: string 
+        }, 'token' | 'secret'>({
+            mode: {
+                validator: createValidator(z.enum(['a', 'b'])),
+                description: 'A mode.',
+                default: 'a',
+                env: 'MODE',
+            },
+            token: {
+                validator: createValidator(z.string()),
+                description: 'A token.',
+                required: {
+                    when: () => {
+                        throw failure;
+                    },
+                },
+            },
+            secret: {
+                validator: createValidator(z.string()),
+                description: 'A secret.',
+                env: 'SECRET',
+                required: true,
+            },
+        });
+
+        const error = await failBoth(mixed, { env: { MODE: 'c' } });
+
+        expect(error.issues.map((issue) => [issue.path, issue.code])).toEqual([
+            ['mode', 'invalid'],
+            ['secret', 'required'],
+        ]);
+    });
+
     it('should propagate when only a variable could not be read', async () => {
         const withPort = defineConfig<{ port: number, token: string }, 'token'>({
             port: {

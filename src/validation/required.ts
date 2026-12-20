@@ -28,11 +28,32 @@ function readSection(value: unknown, key: string) : Record<string, unknown> | un
         undefined;
 }
 
+/**
+ * Whether a `when` asks for its key. With `skipFailedWhen`, a `when` that
+ * throws drops only its own key's check.
+ */
+function isRequiredWhen(
+    when: (ctx: { get: (path: string) => unknown }) => boolean,
+    get: (path: string) => unknown,
+    skipFailedWhen: boolean,
+) : boolean {
+    if (!skipFailedWhen) {
+        return when({ get });
+    }
+
+    try {
+        return when({ get });
+    } catch {
+        return false;
+    }
+}
+
 function collectMissing<T>(
     schema: SchemaInput<T>,
     source: SchemaRequiredSource<any>,
     get: (path: string) => unknown,
     missing: SchemaRequiredMissing[],
+    skipFailedWhen: boolean,
 ) : void {
     const keys = Object.keys(schema) as (keyof T)[];
 
@@ -45,7 +66,7 @@ function collectMissing<T>(
                 env: readSection(source.env, name),
                 file: readSection(source.file, name),
                 overrides: readSection(source.overrides, name),
-            }, get, missing);
+            }, get, missing, skipFailedWhen);
 
             continue;
         }
@@ -58,7 +79,7 @@ function collectMissing<T>(
             continue;
         }
 
-        if (entry.required !== true && !entry.required.when({ get })) {
+        if (entry.required !== true && !isRequiredWhen(entry.required.when, get, skipFailedWhen)) {
             continue;
         }
 
@@ -105,11 +126,25 @@ export function findSchemaRequiredMissing<T>(
     data: Partial<T>,
     options: SchemaRequiredOptions<T>,
 ) : SchemaRequiredMissing[] {
+    return findRequiredMissing(schema, data, options, false);
+}
+
+/**
+ * {@link findSchemaRequiredMissing}, optionally dropping only the check of a
+ * key whose `when` throws (over a document validation refused, which says
+ * nothing new) while every other key is still checked. Internal.
+ */
+export function findRequiredMissing<T>(
+    schema: SchemaInput<T>,
+    data: Partial<T>,
+    options: SchemaRequiredOptions<T>,
+    skipFailedWhen: boolean,
+) : SchemaRequiredMissing[] {
     const { get } = createSchemaPathGetter(schema, data);
 
     const missing : SchemaRequiredMissing[] = [];
 
-    collectMissing(schema, options.source, get, missing);
+    collectMissing(schema, options.source, get, missing, skipFailedWhen);
 
     return missing;
 }
