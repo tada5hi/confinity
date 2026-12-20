@@ -349,6 +349,16 @@ describe('mergeSchemaData', () => {
         });
     });
 
+    it('should treat a non-object section value as absent', () => {
+        const defaults = buildSchemaDefaults(SCHEMA);
+
+        for (const value of [null, 'text', 5, true]) {
+            const merged = mergeSchemaData(SCHEMA, defaults, { core: value } as Record<string, any>);
+
+            expect(merged.core).toEqual(defaults.core);
+        }
+    });
+
     it('should replace a value rather than merge into it', () => {
         const merged = mergeSchemaData(
             SCHEMA,

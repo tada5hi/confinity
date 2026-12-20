@@ -23,6 +23,15 @@ function isPlainObject(value: unknown) : value is Record<string, unknown> {
 }
 
 /**
+ * The location a schema declared with a `pathPrefix` places what it nests.
+ */
+function readPrefix(schema: unknown) : string[] | undefined {
+    const prefix = isObject(schema) ? (schema as Record<symbol, unknown>)[SCHEMA_PREFIX_SYMBOL] : undefined;
+
+    return typeof prefix === 'string' ? prefix.split('.') : undefined;
+}
+
+/**
  * An object that spells half an entry: a validator without a description,
  * or a description without a usable validator. Taken for a section, it
  * would silently turn into a section of nothing.
@@ -51,14 +60,15 @@ function assertNotHalfEntry(value: Record<string, unknown>, location: string) : 
  * `a.b.<key>`. An entry with a `path` (one spelled, or one a `pathPrefix`
  * stamped) keeps it, and a root-level entry is left as it is. A section
  * declared with a `pathPrefix` is the location of what it nests, so a
- * plain section inside it reads from `<prefix>.<key>`.
+ * plain section inside it reads from `<prefix>.<key>`; that includes the
+ * root, when it was declared with one.
  *
  * Entries and sections are copied where they are stamped, never written
  * into, so one section object can be placed at several locations.
  */
 export function prepareSchema<T>(
     input: SchemaInput<T>,
-    parents: string[] = [],
+    parents: string[] = readPrefix(input) ?? [],
 ) : SchemaInput<T> {
     const output : Record<string, unknown> = {};
 
@@ -84,12 +94,7 @@ export function prepareSchema<T>(
         assertNotHalfEntry(value, location);
 
         // a section declared with a pathPrefix places what it nests there
-        const prefix = (value as Record<symbol, unknown>)[SCHEMA_PREFIX_SYMBOL];
-
-        output[key] = prepareSchema<any>(
-            value as SchemaInput<any>,
-            typeof prefix === 'string' ? prefix.split('.') : keys,
-        );
+        output[key] = prepareSchema<any>(value as SchemaInput<any>, readPrefix(value) ?? keys);
     }
 
     return defineSchema(output as any) as SchemaInput<T>;

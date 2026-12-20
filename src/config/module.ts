@@ -18,7 +18,6 @@ import { assertSchemaEntryEnv } from '../entry/env';
 import type { ConfigIssue } from '../errors';
 import { ConfigError, LoadError, OptionsError } from '../errors';
 import { buildSchemaJSONSchema } from '../json-schema/module';
-import { assertSchemaValue, isSchemaInput } from '../schema/check';
 import type {
     SchemaEntryInput,
     SchemaInput,
@@ -98,16 +97,53 @@ function collectKeys<T>(
             continue;
         }
 
-        if (isSchemaInput(entry)) {
-            collectKeys<any>(entry, [...parents, name], output);
-
-            continue;
-        }
-
-        assertSchemaValue(name);
+        // prepareSchema left nothing but entries and declared sections
+        collectKeys<any>(entry as SchemaInput<any>, [...parents, name], output);
     }
 
     return output;
+}
+
+function isThenable(value: unknown) : value is PromiseLike<unknown> {
+    return (typeof value === 'object' || typeof value === 'function') &&
+        value !== null &&
+        typeof (value as { then?: unknown }).then === 'function';
+}
+
+/**
+ * Two keys reading one document location, or one reading through a location
+ * another holds a value at, would silently shadow each other in every pass.
+ */
+function assertDistinctPaths(keys: ConfigKey[]) : void {
+    const leaves = new Map<string, ConfigKey>();
+
+    for (const key of keys) {
+        const other = leaves.get(key.path);
+
+        if (other) {
+            throw new OptionsError(
+                `The config keys at "${other.keys.join('.')}" and "${key.keys.join('.')}" both claim the document path "${key.path}".`,
+            );
+        }
+
+        leaves.set(key.path, key);
+    }
+
+    for (const key of keys) {
+        const segments = key.path.split('.');
+
+        for (let i = 1; i < segments.length; i++) {
+            const walked = segments.slice(0, i).join('.');
+            const holder = leaves.get(walked);
+
+            if (holder) {
+                throw new OptionsError(
+                    `The config key at "${key.keys.join('.')}" is read from "${key.path}", ` +
+                    `but the key at "${holder.keys.join('.')}" holds a value at "${walked}".`,
+                );
+            }
+        }
+    }
 }
 
 function describeKey(key: ConfigKey) : Pick<ConfigIssue, 'path' | 'env'> {
@@ -225,6 +261,8 @@ export class Config<T> implements IConfig<T> {
 
         this.keys = collectKeys(this.schema);
 
+        assertDistinctPaths(this.keys);
+
         for (const key of this.keys) {
             assertSchemaEntryEnv(key.entry, key.keys.at(-1));
         }
@@ -257,7 +295,7 @@ export class Config<T> implements IConfig<T> {
 
         for (const file of this.files) {
             if (fs.existsSync(file)) {
-                this.addDocument(documents, file, this.readFile(file, this.readSync));
+                this.addDocument(documents, file, this.readFile(file, this.readSync, true));
             }
         }
 
@@ -300,8 +338,13 @@ export class Config<T> implements IConfig<T> {
     /**
      * Run a reader over an existing file, wrapping what it throws (or what
      * its promise rejects with) in a `LoadError` that names the file.
+     *
+     * A synchronous reader that answers a promise anyway (an async function
+     * is assignable to `ReaderSync`) is refused with a `LoadError` rather
+     * than read as an empty document; its promise is given a handler, so a
+     * later rejection is not reported as unhandled.
      */
-    protected readFile<R>(file: string, reader: (filePath: string) => R) : R {
+    protected readFile<R>(file: string, reader: (filePath: string) => R, sync = false) : R {
         let raw : R;
 
         try {
@@ -310,13 +353,19 @@ export class Config<T> implements IConfig<T> {
             throw new LoadError(file, { cause });
         }
 
-        if (types.isPromise(raw)) {
-            return raw.catch((cause: unknown) => {
-                throw new LoadError(file, { cause });
-            }) as R;
+        if (!isThenable(raw)) {
+            return raw;
         }
 
-        return raw;
+        if (sync) {
+            raw.then(undefined, () => undefined);
+
+            throw new LoadError(file, { cause: new Error('The synchronous reader returned a promise; readSync must return the parsed file.') });
+        }
+
+        return Promise.resolve(raw).catch((cause: unknown) => {
+            throw new LoadError(file, { cause });
+        }) as R;
     }
 
     /**
@@ -349,7 +398,9 @@ export class Config<T> implements IConfig<T> {
         documents: ConfigDocument[],
         options: ConfigLoadOptions<T>,
     ) : ConfigSources<T> {
-        const defaults = buildSchemaDefaults(this.schema);
+        // copied, so a validator or resolver mutating a value it was handed
+        // cannot change the default the next load starts from
+        const defaults = copy(buildSchemaDefaults(this.schema));
 
         const file = mergeSchemaData(
             this.schema,

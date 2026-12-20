@@ -134,6 +134,16 @@ function createConfig(options: ConfigOptions = {}) {
     });
 }
 
+function catchSync(fn: () => unknown) : unknown {
+    try {
+        fn();
+    } catch (error) {
+        return error;
+    }
+
+    return undefined;
+}
+
 /**
  * Both twins, so every behaviour is pinned for `load` and `loadSync` alike.
  */
@@ -1242,6 +1252,128 @@ describe('nested sections', () => {
             connection: { host: 'conn.example' },
             db: { connection: { host: 'default.example' } },
         });
+    });
+});
+
+describe('a root schema declared with pathPrefix', () => {
+    type Prefixed = { a: string, sub: { b: string } };
+
+    const text = (env: string) => ({
+        validator: createValidator(z.string()),
+        description: 'A string.',
+        default: '',
+        env,
+    });
+
+    function createPrefixed() {
+        return defineConfig<Prefixed>(defineSchema<Prefixed>({
+            a: text('A'),
+            sub: { b: text('B') },
+        }, { pathPrefix: 'app' }), { cwd: DATA, files: 'prefixed-root.yml' });
+    }
+
+    it('should place a nested plain section under the root prefix', async () => {
+        const file = await loadBoth(createPrefixed() as unknown as Config<App>, { env: {} });
+
+        expect(file.data).toEqual({ a: 'from-app', sub: { b: 'from-app-sub' } });
+        expect(file.unknownKeys).toEqual([]);
+
+        const env = await loadBoth(createPrefixed() as unknown as Config<App>, { env: { B: 'from-env' } });
+
+        expect(env.data).toEqual({ a: 'from-app', sub: { b: 'from-env' } });
+    });
+});
+
+describe('a non-object section value', () => {
+    it('should be absent, from overrides and from a file', async () => {
+        for (const value of [null, 'text', 5]) {
+            const result = await loadBoth(createConfig(), {
+                env: {},
+                overrides: { server: value } as unknown as ConfigLoadOptions<App>['overrides'],
+            });
+
+            expect(result.data.server).toEqual(DEFAULTS.server);
+        }
+    });
+});
+
+describe('a synchronous reader answering a promise', () => {
+    it('should throw a LoadError naming the file', () => {
+        const rejection = Promise.reject(new Error('SECRET-content'));
+        const config = defineConfig<{ name: string }>({
+            name: {
+                validator: createValidator(z.string()),
+                description: 'A name.',
+                default: '',
+            },
+        }, {
+            cwd: DATA,
+            files: 'base.yml',
+            readSync: () => rejection,
+        });
+
+        const error = catchSync(() => config.loadSync({ env: {} }));
+
+        expect(error).toBeInstanceOf(LoadError);
+        expect((error as LoadError).path).toEqual(path.join(DATA, 'base.yml'));
+        expect(((error as LoadError).cause as Error).message)
+            .toEqual('The synchronous reader returned a promise; readSync must return the parsed file.');
+    });
+});
+
+describe('document path conflicts', () => {
+    const text = (extra: Record<string, unknown> = {}) => ({
+        validator: createValidator(z.string()),
+        description: 'A string.',
+        default: '',
+        ...extra,
+    });
+
+    it('should refuse two keys claiming one path', () => {
+        expect(() => defineConfig<{ a: string, b: { c: string } }>({
+            a: text({ path: 'shared' }),
+            b: { c: text({ path: 'shared' }) },
+        })).toThrow(new OptionsError(
+            'The config keys at "a" and "b.c" both claim the document path "shared".',
+        ));
+    });
+
+    it('should refuse a key placed where another walks through', () => {
+        expect(() => defineConfig<{ db: string, other: { host: string } }>({
+            db: text(),
+            other: { host: text({ path: 'db.host' }) },
+        })).toThrow(new OptionsError(
+            'The config key at "other.host" is read from "db.host", but the key at "db" holds a value at "db".',
+        ));
+
+        expect(() => defineConfig<{ other: { host: string }, db: string }>({
+            other: { host: text({ path: 'db.host' }) },
+            db: text(),
+        })).toThrow(new OptionsError(
+            'The config key at "other.host" is read from "db.host", but the key at "db" holds a value at "db".',
+        ));
+    });
+});
+
+describe('default isolation', () => {
+    it('should hand every load a fresh copy of an object default', () => {
+        const config = defineConfig<{ tags: Record<string, string> }>({
+            tags: {
+                validator: (ctx) => {
+                    const value = ctx.value as Record<string, string>;
+
+                    value.mutated = 'yes';
+
+                    return value;
+                },
+                description: 'Labels.',
+                default: { tier: 'free' },
+            },
+        });
+
+        expect(config.loadSync({ env: {} }).data.tags).toEqual({ tier: 'free', mutated: 'yes' });
+        expect((config.schema.tags as { default: unknown }).default).toEqual({ tier: 'free' });
+        expect(config.loadSync({ env: {} }).data.tags).toEqual({ tier: 'free', mutated: 'yes' });
     });
 });
 

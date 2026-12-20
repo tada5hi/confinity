@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { isObject } from 'validup';
 import { isSchemaEntryInput } from '../entry/check';
 import { assertSchemaValue, isSchemaInput } from '../schema/check';
 import type { SchemaInput } from '../schema/types';
@@ -19,7 +20,9 @@ import type { SchemaInput } from '../schema/types';
  * every other key's file value and default with it. The merge is therefore
  * schema-aware: it recurses exactly where the schema declares a section,
  * and treats every other value as one value, so an array or a connection
- * object is replaced rather than merged element by element.
+ * object is replaced rather than merged element by element. A source whose
+ * value for a section is not an object (an override of `null`, say) leaves
+ * that section to the other sources.
  */
 export function mergeSchemaData<T>(
     schema: SchemaInput<T>,
@@ -36,7 +39,7 @@ export function mergeSchemaData<T>(
         if (isSchemaInput(entry)) {
             const sections = sources
                 .map((source) => (source as Record<string, unknown>)[name])
-                .filter((value) : value is Partial<T[keyof T]> => typeof value !== 'undefined');
+                .filter((value) : value is Partial<T[keyof T]> => isObject(value));
 
             output[name] = mergeSchemaData<any>(entry, ...sections);
 
