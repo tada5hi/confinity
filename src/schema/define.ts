@@ -55,7 +55,8 @@ export function defineSchema<
         configurable: true,
     });
 
-    if (options.pathPrefix) {
+    // the first prefix stays, like the paths it already stamped on entries
+    if (options.pathPrefix && !Object.hasOwn(schema, SCHEMA_PREFIX_SYMBOL)) {
         Object.defineProperty(schema, SCHEMA_PREFIX_SYMBOL, {
             value: options.pathPrefix,
             enumerable: false,

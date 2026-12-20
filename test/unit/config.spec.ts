@@ -1098,6 +1098,21 @@ describe('nested sections', () => {
         expect(env.data).toEqual({ db: { host: 'prefixed.example', replica: { host: 'env.example', port: 7000 } } });
     });
 
+    it('should keep the first prefix when a section is declared twice', () => {
+        type Twice = { host: string, replica: { host: string } };
+
+        const section = defineSchema<Twice>({
+            host: string(),
+            replica: { host: string() },
+        }, { pathPrefix: 'database' });
+
+        defineSchema<Twice>(section, { pathPrefix: 'elsewhere' });
+
+        const config = defineConfig<{ db: Twice }>({ db: section }, { cwd: DATA, files: 'nested.yml' });
+
+        expect(config.loadSync({ env: {} }).data).toEqual({ db: { host: 'prefixed.example', replica: { host: 'replica.example' } } });
+    });
+
     it('should place a prefixed section two levels deep at its prefix', () => {
         type Store = { host: string, replica: { host: string } };
         type Deep = { a: { b: { store: Store } } };
