@@ -35,7 +35,7 @@ An **entry** is an object with a `validator` (a validup `Validator` descriptor, 
 
 ### Environment (`safeReadSchemaFromEnv` → `readSchemaEntryFromEnv`)
 
-- The reader is `entry.readEnv`, else `resolveSchemaEnvReader` maps the JSON Schema `type` of `validator.describe({})` (guarded by try/catch in `describeSchemaEntry`): `string` → `readEnvString`, `integer` → `readEnvInt`, `number` → `readEnvNumber`, `boolean` → `readEnvBoolStrict`; anything else infers nothing. An `env` with no reader, or `envFile` with no `env`, throws `OptionsError` (`assertSchemaEntryEnv`, called for every key in the `Config` constructor and again per read).
+- The reader is `entry.readEnv`, else `resolveSchemaEnvReader` maps the JSON Schema `type` of `validator.describe({})` (guarded by try/catch in `describeSchemaEntry`): `string` → `readEnvString`, `integer` → `readEnvInt`, `number` → `readEnvNumber`, `boolean` → `readEnvBoolStrict`. A nullable form (`type: [T, 'null']`, or `anyOf` of exactly one typed branch and `{ type: 'null' }`) maps as `T`; anything else infers nothing. An `env` with no reader, or `envFile` with no `env`, throws `OptionsError` (`assertSchemaEntryEnv`, called for every key in the `Config` constructor and again per read).
 - `envFile: true` also reads `<env>_FILE`: set and not blank, it names a file (relative to `cwd`) whose content, minus one trailing `\n` / `\r\n`, is the raw value. Both variables set (non-blank), or an unreadable file, throw envix `InvalidValueError`.
 - `blank: 'reject'` refuses a set but blank raw value before the reader runs (naming the variable, or the file named by `X_FILE`). Otherwise every reader answers `undefined` for an empty value and the key falls through to lower sources.
 - Readers throw envix `InvalidValueError` naming the variable in `keys`, never the value. `readEnvInt` accepts plain decimal integers only; `readEnvNumber` accepts decimals and exponent notation, rejects hex and `Infinity`.
@@ -51,7 +51,7 @@ Schema-aware, lowest precedence first: recurse where the schema declares a secti
 - Issues, in order: env read failures (`code: 'env'`; the message is the `InvalidValueError`'s, anything else becomes a generic message), validup issues flattened to leaves (`code: 'invalid'`, mapped from the value path back to the key's document path, message only `is invalid (<code>).`), missing required keys (`'required'`), incomplete groups (`'group'`).
 - **Required** (`findSchemaRequiredMissing`): `required: true` or a `when({ get })` answering `true`, and no source (`file`, `env`, `overrides`) holding the key. `when` reads the merged document through the lazy getter. If it throws while validation refused the document, the required check is dropped; otherwise its error propagates. A key whose variable was set but unreadable is not also reported as missing.
 - **Groups** (`options.groups`, by absolute path, ≥ 2 distinct declared paths, checked in the constructor): partly supplied → each absent key is an issue. Supplied means a file, env (incl. `*_FILE`) or override holds it, or its variable was set but unreadable.
-- Any issue → `throw new ConfigError(issues)`. Otherwise `resolveSchemaData` runs every `resolve` and the result is `copy`'d.
+- Any issue → `throw new ConfigError(issues)`. Otherwise `resolveSchemaData` runs every `resolve` and the result is `copy`'d. An error a resolver throws there is not collected; it propagates.
 
 ### `resolve` (`source/getter.ts`, `source/resolve.ts`)
 
@@ -74,6 +74,6 @@ envix's `InvalidValueError` / `NotSetError` surface from the standalone passes (
 ## Design Decisions
 
 - **Thin core.** Parsing is locter's, validation validup's, env conversion envix's. Confinity owns declaration, layering, issue collection and the guarantees above.
-- **Validate at construction, report at load.** Anything decidable from the declaration throws in `defineConfig`; everything about the document is collected and thrown once.
+- **Validate at construction, report at load.** What is decidable from the declaration alone throws `OptionsError` in `defineConfig`; resolver-graph errors and JSON Schema conflicts throw `OptionsError` when that pass runs; everything about the document is collected and thrown once as `ConfigError`.
 - **Files are named, not discovered.** A missing file is skipped so one declaration serves env-only deployments; a module file is executed only when named.
 - **No value in a message.** Validator messages are dropped because validup hands on whatever a validator threw, which can quote the input.

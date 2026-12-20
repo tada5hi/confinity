@@ -48,7 +48,7 @@ One entry point, `src/index.ts`, re-exporting `config/`, `entry/`, `errors/`, `j
 - **No config value in an error.** A message or error property may name an environment variable, a document path or a file path, never a value (it may be a secret). Validation issues therefore read only `is invalid (<code>).`; a reader error that is not envix's `InvalidValueError` is replaced by a generic message.
 - **Presence is judged on the sources, never the defaults.** `required` and `groups` look at what files, the environment and overrides supplied, so a default does not satisfy them.
 - **A schema is declared, not detected.** Only `defineSchema` (a non-enumerable `SCHEMA_SYMBOL` marker) makes an object a section; an object that is neither an entry nor a section throws `OptionsError`.
-- **Declaration errors throw at construction** (`OptionsError` in `defineConfig`); document errors are collected into one `ConfigError` at load.
+- **What is decidable from the declaration alone throws at construction** (`OptionsError` in `defineConfig`). Resolver-graph errors (a `resolve` cycle, a `get` of an undeclared path) and JSON Schema conflicts throw `OptionsError` when that pass runs. Document errors are collected into one `ConfigError` at load; an error a `resolve` (or a `required.when` over a validated document) throws propagates unchanged.
 - **Prototype-reaching keys are stripped** from every file, env JSON value and override (`sanitize`), and the returned `data` is a copy (`copy`).
 
 ## Detailed Guides

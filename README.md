@@ -90,7 +90,7 @@ type AppConfig = {
     token: string,
 };
 
-// 'token' has no default, so it is named as a derived key
+// 'token' has no default, so it is listed in the second type argument
 const config = defineConfig<AppConfig, 'token'>({
     env: {
         validator: createValidator(z.enum(['development', 'production'])),
@@ -236,7 +236,7 @@ const readSync: ReaderSync = (filePath) => JSON.parse(readFileSync(filePath, 'ut
 
 ## 🌱 Environment Variables
 
-An entry with `env` is read through its `readEnv`. Without one, the reader is inferred from the JSON Schema `type` the validator describes (validup's `describe()`):
+An entry with `env` is read through its `readEnv`. Without one, the reader is inferred from the JSON Schema `type` the validator describes (validup's `describe()`). A nullable type (`type: [T, 'null']`, or `anyOf` of one typed branch and `{ type: 'null' }`) infers the reader of `T`, since a variable never yields `null`:
 
 | Described `type` | Inferred reader      |
 |------------------|----------------------|
@@ -286,9 +286,11 @@ publicUrl: {
 
 Declaration order does not matter, a cycle throws an `OptionsError` naming the chain, and so does `get` of a path the config does not declare. Keys whose value comes only from `resolve` are listed in `D`.
 
+`resolve` runs last, once the document has passed validation and the required and group checks. An error a resolver throws is therefore not collected into a `ConfigError`: it propagates from `load` unchanged.
+
 ## ❗ Required Keys
 
-`required: true` demands that a file, the environment or an override supply the key; `required: { when }` demands it when `when` answers `true` (it reads the document through the same `get`). A **default never counts**: the check looks at what the sources supplied, not at the merged value, so a key that is required in production can still carry a development default.
+`required: true` demands that a file, the environment or an override supply the key; `required: { when }` demands it when `when` answers `true` (it reads the document through the same `get`). Required keys and groups are checked on the merged document before the final resolve produces the result. A **default never counts**: the check looks at what the sources supplied, not at the merged value, so a key that is required in production can still carry a development default.
 
 ## 🔗 Groups
 
@@ -307,7 +309,7 @@ Everything confinity throws extends `ConfinityError`.
 | Error          | Thrown when                                                                          |
 |----------------|--------------------------------------------------------------------------------------|
 | `ConfigError`  | `load`/`loadSync` refused the configuration. Carries every problem in `issues`.     |
-| `OptionsError` | A declaration cannot work (see [Declaring Keys](#-declaring-keys)), a `resolve` cycle or unknown path. |
+| `OptionsError` | A declaration cannot work (thrown by `defineConfig`, see [Declaring Keys](#-declaring-keys)); or, when that pass runs, a `resolve` cycle, a `get` of an undeclared path, or a JSON Schema conflict. |
 | `LoadError`    | A config file exists but could not be read or parsed. Carries `path` and `cause`.    |
 
 A `ConfigError` lists every issue of one load, so a deployment is fixed in one pass:
@@ -320,6 +322,8 @@ The configuration is invalid:
 ```
 
 Each `ConfigIssue` is `{ path, env?, code, message }`, with `code` one of `env` (the variable or its `*_FILE` could not be read), `invalid` (the validator refused the value), `required` and `group`. No message contains a config value, since it may be a secret: a validation issue reads only `is invalid (<code>).`, because a validator's own message can quote the value it refused.
+
+Only problems with the document are collected. An error thrown by a `resolve` function, or by a `required.when` over a document that passed validation, is not an issue: it propagates from `load` / `loadSync` unchanged.
 
 ## 📐 JSON Schema Export
 
@@ -348,8 +352,30 @@ The result is a JSON Schema **draft 2020-12** document shaped like the config fi
 | `assertSchemaRequired(schema, data, { source })` | Throws envix's `NotSetError` naming every one of them.                 |
 | `buildSchemaJSONSchema(schema, options)`        | The JSON Schema document.                                                |
 | `resolveSchemaEnvReader(entry)` / `resolveSchemaEnvNames(entry)` | An entry's reader, and the variables it is read from. |
+| `isSchemaEntryInput(value)`                     | Whether a value is an entry (a validator and a description).             |
+| `isSchemaInput(value)` / `isSchema(value)`      | Whether a value is a schema declared by `defineSchema`.                  |
 
 `source` is an envix `Envix` (default: the process environment).
+
+Every pass walks a schema declared with `defineSchema`, so a hand-built selection of entries is declared too before it is passed in (a spread copies no declaration). Keep the shared entries in constants and declare each selection:
+
+```typescript
+import { createValidator } from '@validup/zod';
+import { buildSchemaDefaults, defineSchema, readSchemaFromEnv } from 'confinity';
+import { z } from 'zod';
+
+const port = {
+    validator: createValidator(z.number().int().min(1)),
+    description: 'The port to listen on.',
+    default: 3000,
+    env: 'PORT',
+};
+
+const selection = defineSchema<{ port: number }>({ port });
+
+const defaults = buildSchemaDefaults(selection);   // { port: 3000 }
+const env = readSchemaFromEnv(selection);          // { port: 81 } when PORT=81
+```
 
 ## 🧪 Validators: zod and Hand-Written
 
