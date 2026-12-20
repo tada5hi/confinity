@@ -30,9 +30,10 @@ export const readEnvBool : SchemaEnvReader = (raw) => toBool(raw);
 
 /**
  * Boolean env reader that FAILS LOUD on a set-but-unrecognized value instead
- * of silently falling back to the default (envix's `readBool` swallows e.g.
- * `MFA_REQUIRED=yes`). Reserved for security-relevant toggles where a silent
- * default is a weakened posture. The error is envix's `InvalidValueError`
+ * of silently falling back to the default, as {@link readEnvBool} does
+ * (`FEATURE_ENABLED=enabled` is skipped there, refused here). It also
+ * accepts yes/y/on and no/n/off. Suited to toggles where a silent default
+ * would weaken the setup. The error is envix's `InvalidValueError`
  * naming the variable in `keys`; the value stays out of it, since a
  * mis-pasted secret must not reach the boot log. Returns `undefined` when the
  * var is blank.
@@ -61,7 +62,7 @@ export const readEnvBoolStrict : SchemaEnvReader = (raw, name) => {
 /**
  * A plain decimal integer. A set value that is not one (`1h`, `3000x`,
  * `0x10`, `1e3`) FAILS LOUD naming the variable rather than being cut to its
- * numeric prefix: `TOKEN_ACCESS_MAX_AGE=1h` must not mean one second. The
+ * numeric prefix: `CACHE_TTL=1h` must not mean one second. The
  * value stays out of the message. Returns `undefined` when the var is blank.
  */
 export const readEnvInt : SchemaEnvReader = (raw, name) => {

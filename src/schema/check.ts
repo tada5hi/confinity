@@ -12,9 +12,9 @@ import type { SchemaInput } from './types';
 
 /**
  * A schema value is one key's entry or a nested schema, and nothing else.
- * A pass that met a third thing used to skip it, so a nested schema nobody
- * declared vanished from the environment read, the file read, the defaults
- * and the validator mounts alike, in silence and at every layer at once.
+ * Every pass refuses a third thing with this error rather than skipping it,
+ * since a skipped section would be missing from the environment read, the
+ * file read, the defaults and the validator mounts alike, without a sign.
  */
 export function assertSchemaValue(key: string) : never {
     throw new OptionsError(
