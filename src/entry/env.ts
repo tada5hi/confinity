@@ -25,7 +25,7 @@ import type { SchemaEnvReadOptions } from './types';
 /**
  * The environment variables a key is read from, if it declares one: its
  * `env`, and `<env>_FILE` when it declares `envFile`. A list because callers
- * describe a registry's whole variable surface with it.
+ * describe a schema's whole variable surface with it.
  */
 export function resolveSchemaEnvNames(entry: SchemaEntryInput<any, any>) : string[] {
     if (!entry.env) {

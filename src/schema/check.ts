@@ -11,7 +11,7 @@ import { SCHEMA_SYMBOL } from './constants';
 import type { SchemaEntryInput, SchemaInput } from './types';
 
 /**
- * A registry value is one key's entry or a nested schema, and nothing else.
+ * A schema value is one key's entry or a nested schema, and nothing else.
  * A pass that met a third thing used to skip it, so a nested schema nobody
  * declared vanished from the environment read, the file read, the defaults
  * and the validator mounts alike, in silence and at every layer at once.
@@ -30,7 +30,7 @@ type AnySchema = Record<string, SchemaEntryInput<any, any>>;
  * Whether an object was declared a schema by {@link defineSchema}.
  *
  * This is an identity check, not a validation: the declaration is what makes
- * the object a registry, so there is nothing to re-derive by walking it.
+ * the object a schema, so there is nothing to re-derive by walking it.
  */
 export function isSchema(input: unknown) : input is AnySchema {
     return isObject(input) &&

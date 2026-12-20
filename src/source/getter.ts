@@ -17,13 +17,13 @@ type Slot = {
 };
 
 /**
- * Every entry of a registry, indexed by the absolute document path it reads
+ * Every entry of a schema, indexed by the absolute document path it reads
  * from, paired with the place in the VALUE its result belongs.
  *
- * A registry is shaped like the config while the document is addressed by
- * path, so the index is what lets one key reach another regardless of how the
- * reading service selected it: server-core spreads a section flat, a console
- * nests it, and `core.port` means the same location to both.
+ * A schema is shaped like the config while the document is addressed by
+ * path, so the index is what lets one key reach another regardless of how
+ * the schema arranges it: one schema spreads a section flat, another nests
+ * it, and `core.port` means the same location to both.
  */
 function indexByPath<T>(
     schema: SchemaInput<T>,

@@ -10,25 +10,27 @@ import { SCHEMA_PREFIX_SYMBOL, SCHEMA_SYMBOL } from './constants';
 import type { Schema, SchemaDefineOptions } from './types';
 
 /**
- * Declare an object to BE a schema (a registry), and stamp the document
+ * Declare an object to BE a schema, and stamp the document
  * location of the keys it holds.
  *
  * A schema and one key's entry are both plain objects, and so is the VALUE of
  * a config key like `db`, `redis` or `smtp`. Which of the three an object is
- * cannot be read off its shape without guessing, so it is declared. EVERY
- * registry goes through here, the document root and a hand-built selection
- * included.
+ * cannot be read off its shape without guessing, so it is declared. The
+ * single passes walk only declared nested sections; `defineConfig` declares
+ * the plain sections it is given itself.
  *
  * The marker is symbol-keyed and NON-enumerable, so it is invisible to
  * `Object.keys`, to `JSON.stringify` and therefore to every pass. That also
  * means a SPREAD drops it: `{ ...SCHEMA }` is a new object and a new
- * declaration, which is why a registry composed out of others declares
+ * declaration, which is why a schema composed out of others declares
  * itself again.
  *
  * `pathPrefix` fills in the absolute location of every entry that spells
- * none, so a section declares its keys in the vocabulary of the service it
- * configures (`url`, `port`, `host`) and cannot land them where it does not
- * own. An entry that DOES spell a path keeps it.
+ * none, so a section declares its keys by their short names (`url`, `port`,
+ * `host`) and places them under one location. An entry that DOES spell a
+ * path keeps it. The prefix is also recorded on the section, so
+ * `defineConfig` places a plain section nested inside it under the prefix.
+ * The stamped entries are written back into the object given.
  *
  * The parameter type is the exhaustiveness guard: a key of `T` with no entry
  * fails the build here, at the declaration. The cost is that the return type
@@ -46,7 +48,7 @@ export function defineSchema<
     options: SchemaDefineOptions = {},
 ) : Schema<T, D, E> {
     // configurable, so declaring the same object twice is a no-op rather
-    // than a TypeError. It is one composed registry reaching two services.
+    // than a TypeError, so a schema can be declared again wherever it is reused.
     Object.defineProperty(schema, SCHEMA_SYMBOL, {
         value: true,
         enumerable: false,

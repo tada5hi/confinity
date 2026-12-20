@@ -110,7 +110,7 @@ export const readEnvNumber : SchemaEnvReader = (raw, name) => {
 export const readEnvArray : SchemaEnvReader = (raw) => toArray(raw, { min: 1 });
 
 /**
- * A boolean word switches the service on or off, anything else is a
+ * A boolean word switches a feature on or off, anything else is a
  * connection string. An empty string is skipped, the key keeps its default.
  */
 export const readEnvBoolOrString : SchemaEnvReader = (raw) => toBool(raw) ?? (raw || undefined);

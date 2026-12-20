@@ -111,7 +111,7 @@ function collectSchemaEntries<T>(
 }
 
 /**
- * A registry as a JSON Schema (draft 2020-12) document, shaped like the
+ * A schema as a JSON Schema (draft 2020-12) document, shaped like the
  * configuration file itself: each key's property sits at its resolved path,
  * with plain object intermediates in between, so a `$schema` line validates
  * a nested document. A property is what the entry's validator describes

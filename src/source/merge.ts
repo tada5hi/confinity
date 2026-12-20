@@ -10,14 +10,14 @@ import { assertSchemaValue, isSchemaInput } from '../schema/check';
 import type { SchemaInput } from '../schema/types';
 
 /**
- * Layer the passes over a registry onto one another, lowest precedence
+ * Layer the passes over a schema onto one another, lowest precedence
  * first: defaults, then the configuration file, then the environment.
  *
- * A plain spread cannot do it once the registry has sections. Each pass
+ * A plain spread cannot do it once the schema has sections. Each pass
  * yields a value shaped like the config, so a later pass carrying one key of
  * a section (`PORT` alone) would REPLACE the whole section object and take
  * every other key's file value and default with it. The merge is therefore
- * schema-aware: it recurses exactly where the registry declares a section,
+ * schema-aware: it recurses exactly where the schema declares a section,
  * and treats every other value as one value, so an array or a connection
  * object is replaced rather than merged element by element.
  */

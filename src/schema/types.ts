@@ -21,7 +21,7 @@ export type SchemaResolveContext = {
     value: unknown,
     /**
      * Any other key of the document, by its absolute dotted path. Resolved on
-     * demand, so the declaration order of a registry never matters; a
+     * demand, so the declaration order of a schema never matters; a
      * reference cycle throws rather than deadlocking or returning undefined.
      */
     get: (path: string) => unknown,
@@ -32,7 +32,7 @@ export type SchemaEntryResolver<V> = (ctx: SchemaResolveContext) => V;
 /**
  * The resolve pass's lazy getter over a copy of a document: `output` is that
  * copy, which `get` writes each resolved value into, and `paths` every
- * absolute path the registry holds.
+ * absolute path the schema holds.
  */
 export type SchemaPathGetter = {
     output: Record<string, unknown>,
@@ -89,7 +89,7 @@ export type SchemaRequiredOptions<T> = {
 export type SchemaEntryValidator<V = unknown> = Validator<any, V> | ValidatorFn<any, V>;
 
 /**
- * The strict declaration shape a registry is written in: every key needs an
+ * The strict declaration shape a schema is written in: every key needs an
  * entry, a default is required unless K is one of the derived keys D, a
  * reader needs a variable to read, and E narrows the environment variable
  * name type.
@@ -119,15 +119,15 @@ export type SchemaEntry<
      * `value` is what defaults, file and environment produced, and `get`
      * reaches ANY other key by its absolute document path, resolving it
      * first if it derives too. So normalization is declared next to the key
-     * it normalizes, and every service reading the same document computes
+     * it normalizes, and every program reading the same document computes
      * the same answer without calling anything itself:
      *
-     *   publicUrl:      ({ value, get }) => value ?? derive(get('core.host'), …)
-     *   url (console):  ({ value, get }) => value || `${get('publicUrl')}/console/account`
+     *   publicUrl:  ({ value, get }) => value ?? `http://${get('server.host')}:${get('server.port')}`
+     *   loginUrl:   ({ value, get }) => value || `${get('publicUrl')}/login`
      *
      * By PATH rather than by entry reference: {@link defineSchema} clones an
      * entry when it stamps a path prefix, so an object held from elsewhere is
-     * not the object in the schema, and a service composes its own selection
+     * not the object in the schema, and a caller composes its own selection
      * by spreading, which flattens sections. The absolute path is the one
      * address that survives both.
      */
