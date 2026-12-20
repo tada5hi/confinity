@@ -9,6 +9,8 @@ import { type Envix, InvalidValueError, envix } from 'envix';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
+import { isObject } from 'validup';
+import type { JSONSchema } from 'validup';
 import { OptionsError } from '../errors';
 import type { SchemaEntryInput, SchemaEnvReader } from '../schema/types';
 import {
@@ -34,9 +36,44 @@ export function resolveSchemaEnvNames(entry: SchemaEntryInput<any, any>) : strin
 }
 
 /**
+ * The one plain JSON Schema `type` a description names, a nullable one
+ * included: an environment variable never yields `null`, so `[T, 'null']`
+ * and `anyOf: [{ type: T, … }, { type: 'null' }]` (the two forms the zod
+ * adapter emits for `.nullable()`) are read as `T`. Any other list or union
+ * names no single type.
+ */
+function toPlainType(schema: JSONSchema | undefined) : unknown {
+    if (!schema) {
+        return undefined;
+    }
+
+    if (Array.isArray(schema.type)) {
+        const types = schema.type.filter((type) => type !== 'null');
+
+        return types.length === 1 && schema.type.length === 2 ? types[0] : undefined;
+    }
+
+    if (typeof schema.type !== 'undefined') {
+        return schema.type;
+    }
+
+    if (Array.isArray(schema.anyOf) && schema.anyOf.length === 2) {
+        const branches = (schema.anyOf as JSONSchema[]).filter((branch) => !isObject(branch) || branch.type !== 'null');
+        const [branch] = branches;
+
+        if (branches.length === 1 && isObject(branch) && typeof branch.type === 'string') {
+            return branch.type;
+        }
+    }
+
+    return undefined;
+}
+
+/**
  * The reader an entry's environment variable is parsed with: its own
  * `readEnv`, else the one the JSON Schema `type` its validator describes
- * maps to (`string`, `integer`, `number`, `boolean`). The boolean reader is
+ * maps to (`string`, `integer`, `number`, `boolean`, each also when it is
+ * nullable). The boolean reader is
  * the strict one, so an inferred toggle fails loud on a value it does not
  * recognize rather than silently keeping its default.
  *
@@ -49,7 +86,7 @@ export function resolveSchemaEnvReader(entry: SchemaEntryInput<any, any>) : Sche
         return entry.readEnv;
     }
 
-    switch (describeSchemaEntry(entry)?.type) {
+    switch (toPlainType(describeSchemaEntry(entry))) {
         case 'string':
             return readEnvString;
         case 'integer':

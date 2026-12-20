@@ -627,6 +627,23 @@ describe('resolveSchemaEnvReader', () => {
         expect(resolveSchemaEnvReader(entry(createValidator(z.boolean())))).toBe(readEnvBoolStrict);
     });
 
+    it('should infer from the one plain type of a nullable validator', () => {
+        // the zod adapter describes these as `type: [T, 'null']` or as
+        // `anyOf: [{ type: T, … }, { type: 'null' }]`; both are covered
+        expect(resolveSchemaEnvReader(entry(createValidator(z.string().nullable())))).toBe(readEnvString);
+        expect(resolveSchemaEnvReader(entry(createValidator(z.number().int().nullable())))).toBe(readEnvInt);
+        expect(resolveSchemaEnvReader(entry(createValidator(z.number().nullable())))).toBe(readEnvNumber);
+        expect(resolveSchemaEnvReader(entry(createValidator(z.boolean().nullable())))).toBe(readEnvBoolStrict);
+        expect(resolveSchemaEnvReader(entry(createValidator(z.enum(['a', 'b']).nullable())))).toBe(readEnvString);
+        expect(resolveSchemaEnvReader(entry(describedAs({ type: ['null', 'integer'] })))).toBe(readEnvInt);
+        expect(resolveSchemaEnvReader(entry(describedAs({ anyOf: [{ type: 'null' }, { type: 'boolean' }] })))).toBe(readEnvBoolStrict);
+    });
+
+    it('should infer nothing for a union of plain types', () => {
+        expect(resolveSchemaEnvReader(entry(createValidator(z.union([z.string(), z.number()]))))).toBeUndefined();
+        expect(resolveSchemaEnvReader(entry(createValidator(z.union([z.string(), z.number()]).nullable())))).toBeUndefined();
+    });
+
     it('should prefer an explicit reader', () => {
         expect(resolveSchemaEnvReader(entry(createValidator(z.number()), { readEnv: readEnvInt }))).toBe(readEnvInt);
         expect(resolveSchemaEnvReader(entry(createValidator(z.object({})), { readEnv: readEnvJSON }))).toBe(readEnvJSON);
@@ -635,7 +652,13 @@ describe('resolveSchemaEnvReader', () => {
     it('should infer nothing when the description names no single scalar type', () => {
         expect(resolveSchemaEnvReader(entry(createValidator(z.object({ a: z.string() }))))).toBeUndefined();
         expect(resolveSchemaEnvReader(entry(createValidator(z.array(z.string()))))).toBeUndefined();
-        expect(resolveSchemaEnvReader(entry(describedAs({ type: ['string', 'null'] })))).toBeUndefined();
+        expect(resolveSchemaEnvReader(entry(describedAs({ type: ['string', 'integer'] })))).toBeUndefined();
+        expect(resolveSchemaEnvReader(entry(describedAs({ type: ['string', 'null', 'number'] })))).toBeUndefined();
+        expect(resolveSchemaEnvReader(entry(describedAs({ type: ['null'] })))).toBeUndefined();
+        expect(resolveSchemaEnvReader(entry(describedAs({ type: ['object', 'null'] })))).toBeUndefined();
+        expect(resolveSchemaEnvReader(entry(describedAs({ anyOf: [{ type: 'string' }, { type: 'number' }] })))).toBeUndefined();
+        expect(resolveSchemaEnvReader(entry(describedAs({ anyOf: [{ type: 'string' }, { type: 'null' }, { type: 'number' }] })))).toBeUndefined();
+        expect(resolveSchemaEnvReader(entry(describedAs({ anyOf: [{ type: ['string', 'null'] }, { type: 'null' }] })))).toBeUndefined();
         expect(resolveSchemaEnvReader(entry(describedAs({})))).toBeUndefined();
         expect(resolveSchemaEnvReader(entry({ run: (ctx) => ctx.value }))).toBeUndefined();
         expect(resolveSchemaEnvReader(entry((ctx) => ctx.value))).toBeUndefined();
@@ -769,7 +792,7 @@ describe('declaration errors', () => {
         expect(() => buildSchemaDefaults(schema)).toThrow(/"port"/);
     });
 
-    it('should refuse a resolver reading a path the registry does not hold', () => {
+    it('should refuse a resolver reading a path the schema does not declare', () => {
         const schema : SchemaInput<{ a: string }> = {
             a: {
                 validator: createValidator(z.string()),
@@ -779,7 +802,9 @@ describe('declaration errors', () => {
         };
 
         expect(() => resolveSchemaData(schema, {})).toThrow(OptionsError);
-        expect(() => resolveSchemaData(schema, {})).toThrow(/"missing"/);
+        expect(() => resolveSchemaData(schema, {})).toThrow(new OptionsError(
+            'The config key "missing" is not declared in this schema, so a resolver cannot read it.',
+        ));
     });
 
     it('should refuse resolvers reading each other in a cycle', () => {

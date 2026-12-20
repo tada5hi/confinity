@@ -85,8 +85,7 @@ export function createSchemaPathGetter<T>(
 
         if (!slot) {
             throw new OptionsError(
-                `The config key "${path}" is not part of this registry, so a resolver cannot read it. ` +
-                'Select the section that declares it, or reference a key this service reads.',
+                `The config key "${path}" is not declared in this schema, so a resolver cannot read it.`,
             );
         }
 

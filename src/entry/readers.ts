@@ -116,9 +116,9 @@ export const readEnvArray : SchemaEnvReader = (raw) => toArray(raw, { min: 1 });
 export const readEnvBoolOrString : SchemaEnvReader = (raw) => toBool(raw) ?? (raw || undefined);
 
 /**
- * The raw (untrimmed) string, skipped when blank. Canonicalized again in
- * normalizeConfig for every config surface; the env read keeps the raw
- * string, the shared canonicalizer decides.
+ * The raw (untrimmed) string, skipped when blank. For a key whose
+ * validator or `resolve` canonicalizes the value itself, so the env read
+ * hands it over as written.
  */
 export const readEnvRaw : SchemaEnvReader = (raw) => (raw.trim().length > 0 ? raw : undefined);
 
