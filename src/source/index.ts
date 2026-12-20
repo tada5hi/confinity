@@ -16,3 +16,4 @@ export * from './env';
 export * from './file';
 export * from './merge';
 export * from './resolve';
+export * from './types';

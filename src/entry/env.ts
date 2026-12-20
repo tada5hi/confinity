@@ -6,6 +6,9 @@
  */
 
 import { type Envix, InvalidValueError, envix } from 'envix';
+import fs from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
 import { OptionsError } from '../errors';
 import type { SchemaEntryInput, SchemaEnvReader } from '../schema/types';
 import {
@@ -13,15 +16,21 @@ import {
     readEnvInt,
     readEnvNumber,
     readEnvString,
-} from '../source/env';
+} from './readers';
 import { describeSchemaEntry } from './describe';
+import type { SchemaEnvReadOptions } from './types';
 
 /**
- * The environment variable a key is read from, if it declares one. A list
- * because callers describe a registry's whole variable surface with it.
+ * The environment variables a key is read from, if it declares one: its
+ * `env`, and `<env>_FILE` when it declares `envFile`. A list because callers
+ * describe a registry's whole variable surface with it.
  */
 export function resolveSchemaEnvNames(entry: SchemaEntryInput<any, any>) : string[] {
-    return entry.env ? [entry.env] : [];
+    if (!entry.env) {
+        return [];
+    }
+
+    return entry.envFile ? [entry.env, `${entry.env}_FILE`] : [entry.env];
 }
 
 /**
@@ -55,6 +64,89 @@ export function resolveSchemaEnvReader(entry: SchemaEntryInput<any, any>) : Sche
 }
 
 /**
+ * Refuse an entry whose environment declaration can never work, with an
+ * `OptionsError`: `envFile` without an `env` to derive the `*_FILE` variable
+ * from, or an `env` no reader can be inferred for. Both are decidable from
+ * the declaration alone, so they are raised whether or not a variable is set.
+ *
+ * `key` names the entry when it spells no `path` of its own.
+ */
+export function assertSchemaEntryEnv(entry: SchemaEntryInput<any, any>, key?: string) : void {
+    if (!entry.env) {
+        if (entry.envFile) {
+            const label = entry.path || key;
+
+            throw new OptionsError(
+                `The config key${label ? ` at "${label}"` : ''} sets envFile but names no environment variable; set env.`,
+            );
+        }
+
+        return;
+    }
+
+    if (!resolveSchemaEnvReader(entry)) {
+        throw new OptionsError(
+            `The config key at "${entry.path || key || entry.env}" names the environment variable ${entry.env} ` +
+            'but no reader can be inferred; set readEnv.',
+        );
+    }
+}
+
+type RawValue = {
+    /**
+     * The variable the value came from: the entry's own, or its `*_FILE`.
+     */
+    name: string,
+    value: string
+};
+
+/**
+ * The raw value of an entry's variable, or the content of the file its
+ * `*_FILE` variable names (one trailing line break removed, since an editor
+ * or `echo` appends one a secret does not contain). The file is read
+ * synchronously: a secret file is a few bytes.
+ */
+function readRawValue(
+    entry: SchemaEntryInput<any, any>,
+    env: string,
+    source: Envix,
+    options: SchemaEnvReadOptions,
+) : RawValue | undefined {
+    const direct = source.read(env);
+
+    if (entry.envFile) {
+        const fileEnv = `${env}_FILE`;
+        const file = source.read(fileEnv);
+
+        if (typeof file === 'string' && file.trim().length > 0) {
+            if (typeof direct === 'string' && direct.trim().length > 0) {
+                throw new InvalidValueError({
+                    message: `The environment variables ${env} and ${fileEnv} are both set; set only one of them.`,
+                    keys: [env, fileEnv],
+                });
+            }
+
+            const filePath = path.resolve(options.cwd ?? process.cwd(), file);
+
+            try {
+                return {
+                    name: fileEnv,
+                    value: fs.readFileSync(filePath, 'utf8').replace(/\r?\n$/, ''),
+                };
+            } catch (cause) {
+                throw new InvalidValueError({
+                    message: `The file "${filePath}" named by the environment variable ${fileEnv} could not be read.`,
+                    keys: [fileEnv],
+                    cause,
+                });
+            }
+        }
+    }
+
+    return typeof direct === 'string' ? { name: env, value: direct } : undefined;
+}
+
+/**
  * The value one entry reads from the environment.
  *
  * An unset variable, and a set one whose reader answers undefined (which is
@@ -63,44 +155,45 @@ export function resolveSchemaEnvReader(entry: SchemaEntryInput<any, any>) : Sche
  * which runs over merged data and can therefore see what the other key
  * actually resolved to; this pass sees one entry and one variable.
  *
- * An entry naming a variable no reader can be inferred for is a declaration
- * error, refused with an `OptionsError` whether or not the variable is set.
+ * A declaration that can never work is refused with an `OptionsError`
+ * whether or not the variable is set, see {@link assertSchemaEntryEnv}.
+ *
+ * An entry declaring `envFile` also answers to `<env>_FILE`: set and not
+ * blank, it names a file (relative to `options.cwd`) whose content is the
+ * raw value, parsed by the same reader. Setting both variables, or naming a
+ * file that cannot be read, throws envix's `InvalidValueError`.
  *
  * An entry declaring `blank: 'reject'` refuses a set but blank (empty or
- * whitespace-only) variable instead, with envix's `InvalidValueError` naming
- * it in `keys`, before its reader runs.
+ * whitespace-only) value instead, with envix's `InvalidValueError` naming
+ * the variable in `keys`, before its reader runs.
  *
  * The variable is read from `source`, the process environment unless given.
  */
 export function readSchemaEntryFromEnv<T, K extends keyof T>(
     entry: SchemaEntryInput<T, any>,
     source: Envix = envix,
+    options: SchemaEnvReadOptions = {},
 ) : T[K] | undefined {
+    assertSchemaEntryEnv(entry);
+
     if (!entry.env) {
         return undefined;
     }
 
-    const reader = resolveSchemaEnvReader(entry);
+    const raw = readRawValue(entry, entry.env, source, options);
 
-    if (!reader) {
-        throw new OptionsError(
-            `The config key at "${entry.path || entry.env}" names the environment variable ${entry.env} ` +
-            'but no reader can be inferred; set readEnv.',
-        );
-    }
-
-    const raw = source.read(entry.env);
-
-    if (typeof raw !== 'string') {
+    if (!raw) {
         return undefined;
     }
 
-    if (entry.blank === 'reject' && raw.trim().length === 0) {
+    if (entry.blank === 'reject' && raw.value.trim().length === 0) {
         throw new InvalidValueError({
-            message: `The environment variable ${entry.env} is set but blank.`,
-            keys: [entry.env],
+            message: `The environment variable ${raw.name} is set but blank.`,
+            keys: [raw.name],
         });
     }
 
-    return reader(raw, entry.env) as T[K] | undefined;
+    const reader = resolveSchemaEnvReader(entry) as SchemaEnvReader;
+
+    return reader(raw.value, raw.name) as T[K] | undefined;
 }

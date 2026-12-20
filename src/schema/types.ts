@@ -59,13 +59,23 @@ export type SchemaEntryBlank = 'skip' | 'reject';
 
 /**
  * The source data {@link assertSchemaRequired} checks a required key's
- * presence in: what `readSchemaFromEnv` and `readSchemaFromFileTree` returned.
- * Only the sources given count, so a value equal to its default, or one the
- * defaults alone produced, is unset.
+ * presence in: what `readSchemaFromEnv` and `readSchemaFromFileTree` returned,
+ * and the overrides a caller passed in code. Only the sources given count, so
+ * a value equal to its default, or one the defaults alone produced, is unset.
  */
 export type SchemaRequiredSource<T> = {
     env?: Partial<T>,
-    file?: Partial<T>
+    file?: Partial<T>,
+    overrides?: Partial<T>
+};
+
+/**
+ * A required key no source supplied: its document path and, when it declares
+ * one, its environment variable.
+ */
+export type SchemaRequiredMissing = {
+    path: string,
+    env?: string
 };
 
 export type SchemaRequiredOptions<T> = {
@@ -127,7 +137,12 @@ export type SchemaEntry<
      * {@link assertSchemaRequired}.
      */
     required?: SchemaEntryRequired,
-    blank?: SchemaEntryBlank
+    blank?: SchemaEntryBlank,
+    /**
+     * Also read the key from the file `<env>_FILE` names (a mounted secret),
+     * see `readSchemaEntryFromEnv`. Needs an `env`.
+     */
+    envFile?: boolean
 } & (KEY extends DEFAULT_KEY ?
     { default?: undefined } :
     { default: T[KEY] | (() => T[KEY]) }
@@ -182,7 +197,8 @@ export type SchemaEntryInput<T, K extends keyof T> = {
     readEnv?: SchemaEnvReader,
     resolve?: SchemaEntryResolver<T[K]>,
     required?: SchemaEntryRequired,
-    blank?: SchemaEntryBlank
+    blank?: SchemaEntryBlank,
+    envFile?: boolean
 };
 
 export type SchemaInput<T> = {

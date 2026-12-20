@@ -1,0 +1,7 @@
+{
+    "server": {
+        "port": 5000
+    },
+    "legacy": false,
+    "retired": 1
+}

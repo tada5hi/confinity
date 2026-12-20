@@ -5,182 +5,93 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import {
-    type Envix,
-    InvalidValueError,
-    envix,
-    toArray,
-    toBool,
-    toInt,
-    toNumber,
-} from 'envix';
-import type { SchemaEnvReader, SchemaInput } from '../schema/types';
+import { type Envix, envix } from 'envix';
 import { isSchemaEntryInput } from '../entry/check';
 import { readSchemaEntryFromEnv } from '../entry/env';
+import type { SchemaEnvReadOptions } from '../entry/types';
+import { ConfinityError } from '../errors';
 import { assertSchemaValue, isSchemaInput } from '../schema/check';
-
-const BOOLEAN_TRUE_VALUES = new Set(['true', 't', '1', 'yes', 'y', 'on']);
-const BOOLEAN_FALSE_VALUES = new Set(['false', 'f', '0', 'no', 'n', 'off']);
-
-/**
- * An empty string is skipped, the key keeps its default.
- */
-export const readEnvString : SchemaEnvReader = (raw) => (raw || undefined);
+import type { SchemaInput } from '../schema/types';
+import type { SchemaEnvFailure, SchemaEnvResult } from './types';
 
 /**
- * Lenient boolean: only true/t/1 and false/f/0 (any case) are recognized,
- * anything else is silently skipped.
+ * {@link readSchemaFromEnv}, but a key whose read fails (a blank value it
+ * rejects, a value its reader refuses, an unreadable `*_FILE`) is collected
+ * into `failures` rather than thrown, so every broken variable is reported
+ * at once. A declaration error (an `OptionsError`) is not a property of the
+ * environment and still throws.
  */
-export const readEnvBool : SchemaEnvReader = (raw) => toBool(raw);
-
-/**
- * Boolean env reader that FAILS LOUD on a set-but-unrecognized value instead
- * of silently falling back to the default (envix's `readBool` swallows e.g.
- * `MFA_REQUIRED=yes`). Reserved for security-relevant toggles where a silent
- * default is a weakened posture. The error is envix's `InvalidValueError`
- * naming the variable in `keys`; the value stays out of it, since a
- * mis-pasted secret must not reach the boot log. Returns `undefined` when the
- * var is blank.
- */
-export const readEnvBoolStrict : SchemaEnvReader = (raw, name) => {
-    if (raw.trim().length === 0) {
-        return undefined;
-    }
-
-    const normalized = raw.trim().toLowerCase();
-
-    if (BOOLEAN_TRUE_VALUES.has(normalized)) {
-        return true;
-    }
-
-    if (BOOLEAN_FALSE_VALUES.has(normalized)) {
-        return false;
-    }
-
-    throw new InvalidValueError({
-        message: `The environment variable ${name} must be a boolean value.`,
-        keys: [name],
-    });
-};
-
-/**
- * A plain decimal integer. A set value that is not one (`1h`, `3000x`,
- * `0x10`, `1e3`) FAILS LOUD naming the variable rather than being cut to its
- * numeric prefix: `TOKEN_ACCESS_MAX_AGE=1h` must not mean one second. The
- * value stays out of the message. Returns `undefined` when the var is blank.
- */
-export const readEnvInt : SchemaEnvReader = (raw, name) => {
-    if (raw.trim().length === 0) {
-        return undefined;
-    }
-
-    const value = toInt(raw, { strict: true });
-
-    if (typeof value === 'undefined') {
-        throw new InvalidValueError({
-            message: `The environment variable ${name} must be an integer.`,
-            keys: [name],
-        });
-    }
-
-    return value;
-};
-
-/**
- * A decimal number (`1.5`, `-2`, `1e3`). A set value that is not one
- * (`1.5x`, `0x10`, `Infinity`) FAILS LOUD naming the variable, like
- * {@link readEnvInt}; the value stays out of the message. Returns
- * `undefined` when the var is blank.
- */
-export const readEnvNumber : SchemaEnvReader = (raw, name) => {
-    if (raw.trim().length === 0) {
-        return undefined;
-    }
-
-    const value = toNumber(raw, { strict: true });
-
-    if (typeof value === 'undefined') {
-        throw new InvalidValueError({
-            message: `The environment variable ${name} must be a number.`,
-            keys: [name],
-        });
-    }
-
-    return value;
-};
-
-/**
- * A comma-separated list of trimmed entries; an empty list is skipped.
- */
-export const readEnvArray : SchemaEnvReader = (raw) => toArray(raw, { min: 1 });
-
-/**
- * A boolean word switches the service on or off, anything else is a
- * connection string. An empty string is skipped, the key keeps its default.
- */
-export const readEnvBoolOrString : SchemaEnvReader = (raw) => toBool(raw) ?? (raw || undefined);
-
-/**
- * The raw (untrimmed) string, skipped when blank. Canonicalized again in
- * normalizeConfig for every config surface; the env read keeps the raw
- * string, the shared canonicalizer decides.
- */
-export const readEnvRaw : SchemaEnvReader = (raw) => (raw.trim().length > 0 ? raw : undefined);
-
-/**
- * A JSON document, for a key whose value is a structure. A set value that
- * does not parse FAILS LOUD naming the variable; the value stays out of the
- * message, since it may carry a secret. The entry's validator checks the
- * parsed value. Returns `undefined` when the var is blank.
- */
-export const readEnvJSON : SchemaEnvReader = (raw, name) => {
-    if (raw.trim().length === 0) {
-        return undefined;
-    }
-
-    try {
-        return JSON.parse(raw);
-    } catch {
-        throw new InvalidValueError({
-            message: `The environment variable ${name} must be a JSON document.`,
-            keys: [name],
-        });
-    }
-};
-
-/**
- * The values every schema key carrying an environment variable name reads
- * from the environment. A key without one, an unset variable, and a reader
- * answering undefined are all skipped, so the caller's own defaults stand.
- *
- * Variables are read from `source`, the process environment unless given.
- */
-export function readSchemaFromEnv<T>(schema: SchemaInput<T>, source: Envix = envix) : Partial<T> {
-    const options : Record<string, unknown> = {};
+export function safeReadSchemaFromEnv<T>(
+    schema: SchemaInput<T>,
+    source: Envix = envix,
+    options: SchemaEnvReadOptions = {},
+) : SchemaEnvResult<T> {
+    const data : Record<string, unknown> = {};
+    const failures : SchemaEnvFailure[] = [];
 
     const keys = Object.keys(schema) as (keyof T)[];
 
     for (const key of keys) {
         const entry = schema[key];
+        const name = key as string;
 
         if (isSchemaEntryInput(entry)) {
-            const value = readSchemaEntryFromEnv(entry, source);
+            try {
+                const value = readSchemaEntryFromEnv(entry, source, options);
 
-            if (typeof value !== 'undefined') {
-                options[key as string] = value;
+                if (typeof value !== 'undefined') {
+                    data[name] = value;
+                }
+            } catch (error) {
+                if (error instanceof ConfinityError) {
+                    throw error;
+                }
+
+                failures.push({
+                    path: entry.path || name,
+                    env: entry.env as string,
+                    error,
+                });
             }
 
             continue;
         }
 
         if (isSchemaInput(entry)) {
-            options[key as string] = readSchemaFromEnv<any>(entry, source);
+            const section = safeReadSchemaFromEnv<any>(entry, source, options);
+
+            data[name] = section.data;
+            failures.push(...section.failures);
 
             continue;
         }
 
-        assertSchemaValue(key as string);
+        assertSchemaValue(name);
     }
 
-    return options as Partial<T>;
+    return { data: data as Partial<T>, failures };
+}
+
+/**
+ * The values every schema key carrying an environment variable name reads
+ * from the environment. A key without one, an unset variable, and a reader
+ * answering undefined are all skipped, so the caller's own defaults stand.
+ * The first key whose read fails throws what its read threw.
+ *
+ * Variables are read from `source`, the process environment unless given.
+ */
+export function readSchemaFromEnv<T>(
+    schema: SchemaInput<T>,
+    source: Envix = envix,
+    options: SchemaEnvReadOptions = {},
+) : Partial<T> {
+    const { data, failures } = safeReadSchemaFromEnv(schema, source, options);
+
+    const [failure] = failures;
+
+    if (failure) {
+        throw failure.error;
+    }
+
+    return data;
 }

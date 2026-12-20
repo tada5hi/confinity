@@ -649,46 +649,46 @@ describe('resolveSchemaEnvReader', () => {
 
     it('should read through the inferred reader', () => {
         const schema = defineSchema<{
-            port: number, 
-            ratio: number, 
-            debug: boolean, 
-            name: string 
+            port: number,
+            ratio: number,
+            debug: boolean,
+            name: string
         }>({
             port: {
-                validator: createValidator(z.number().int()), 
-                description: '', 
-                default: 0, 
+                validator: createValidator(z.number().int()),
+                description: '',
+                default: 0,
                 env: 'PORT',
             },
             ratio: {
-                validator: createValidator(z.number()), 
-                description: '', 
-                default: 0, 
+                validator: createValidator(z.number()),
+                description: '',
+                default: 0,
                 env: 'RATIO',
             },
             debug: {
-                validator: createValidator(z.boolean()), 
-                description: '', 
-                default: false, 
+                validator: createValidator(z.boolean()),
+                description: '',
+                default: false,
                 env: 'DEBUG',
             },
             name: {
-                validator: createValidator(z.string()), 
-                description: '', 
-                default: '', 
+                validator: createValidator(z.string()),
+                description: '',
+                default: '',
                 env: 'NAME',
             },
         });
 
         expect(readSchemaFromEnv(schema, createEnvSource({
-            PORT: '4001', 
-            RATIO: '0.5', 
-            DEBUG: 'yes', 
+            PORT: '4001',
+            RATIO: '0.5',
+            DEBUG: 'yes',
             NAME: 'confinity',
         }))).toEqual({
-            port: 4001, 
-            ratio: 0.5, 
-            debug: true, 
+            port: 4001,
+            ratio: 0.5,
+            debug: true,
             name: 'confinity',
         });
 
@@ -803,14 +803,14 @@ describe('declaration errors', () => {
     it('should refuse two keys claiming one JSON Schema location with an OptionsError', () => {
         const schema : SchemaInput<{ server: string, port: number }> = {
             server: {
-                validator: createValidator(z.string()), 
-                description: '', 
-                path: 'server', 
+                validator: createValidator(z.string()),
+                description: '',
+                path: 'server',
             },
             port: {
-                validator: createValidator(z.number()), 
-                description: '', 
-                path: 'server.core.port', 
+                validator: createValidator(z.number()),
+                description: '',
+                path: 'server.core.port',
             },
         };
 
@@ -821,9 +821,9 @@ describe('declaration errors', () => {
 describe('buildSchemaJSONSchema (validup)', () => {
     it('should describe a validator that cannot describe itself as any value', () => {
         const schema : SchemaInput<{
-            fn: string, 
-            plain: string, 
-            broken: string 
+            fn: string,
+            plain: string,
+            broken: string
         }> = {
             fn: { validator: (ctx) => ctx.value as string, description: 'A function.' },
             plain: { validator: { run: (ctx) => ctx.value as string }, description: 'A descriptor.' },
@@ -863,9 +863,9 @@ describe('buildSchemaJSONSchema (validup)', () => {
         const host = { type: 'string', format: 'hostname' };
         const schema : SchemaInput<{ a: string, b: string }> = {
             a: {
-                validator: describedAs({ $ref: '#/$defs/Host', $defs: { Host: host } }), 
-                description: '', 
-                path: 'server.a', 
+                validator: describedAs({ $ref: '#/$defs/Host', $defs: { Host: host } }),
+                description: '',
+                path: 'server.a',
             },
             b: { validator: describedAs({ $ref: '#/$defs/Host', $defs: { Host: { ...host } } }), description: '' },
         };
@@ -876,6 +876,16 @@ describe('buildSchemaJSONSchema (validup)', () => {
         expect(document.$defs).toEqual({ Host: host });
         expect(properties.server.properties.a).toEqual({ $ref: '#/$defs/Host', description: '' });
         expect(properties.b).toEqual({ $ref: '#/$defs/Host', description: '' });
+    });
+
+    it('should copy a hoisted definition rather than share it', () => {
+        const host = { type: 'string', examples: ['localhost'] };
+
+        const document = buildSchemaJSONSchema(defineSchema<any>({ a: { validator: describedAs({ $ref: '#/$defs/Host', $defs: { Host: host } }), description: '' } }), { title: 'app' }) as any;
+
+        expect(document.$defs.Host).toEqual(host);
+        expect(document.$defs.Host).not.toBe(host);
+        expect(document.$defs.Host.examples).not.toBe(host.examples);
     });
 
     it('should emit no $defs when nothing defines one', () => {
@@ -918,23 +928,23 @@ describe('isSchemaEntry', () => {
     it('should accept a variable with or without its own reader', () => {
         expect(isSchemaEntry({ validator, description: '' })).toEqual(true);
         expect(isSchemaEntry({
-            validator, 
-            description: '', 
-            env: 'NAME', 
+            validator,
+            description: '',
+            env: 'NAME',
         })).toEqual(true);
         expect(isSchemaEntry({
-            validator, 
-            description: '', 
-            env: 'NAME', 
+            validator,
+            description: '',
+            env: 'NAME',
             readEnv: readEnvString,
         })).toEqual(true);
     });
 
     it('should refuse a reader without a variable', () => {
         expect(isSchemaEntry({
-            validator, 
-            description: '', 
-            readEnv: readEnvString, 
+            validator,
+            description: '',
+            readEnv: readEnvString,
         })).toEqual(false);
         expect(isSchemaEntry({ description: '' })).toEqual(false);
     });

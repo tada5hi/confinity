@@ -1,0 +1,8 @@
+{
+    "__proto__": { "polluted": true },
+    "server": {
+        "host": "proto.example",
+        "constructor": { "prototype": { "polluted": true } }
+    },
+    "tags": { "__proto__": { "polluted": true }, "kept": "yes" }
+}

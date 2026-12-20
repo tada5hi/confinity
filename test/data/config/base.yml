@@ -1,0 +1,6 @@
+server:
+  host: base.example
+  port: 4000
+  legacyPort: 81
+legacy: true
+x-note: ignored by the unknown key report

@@ -21,6 +21,8 @@ const JSON_SCHEMA_DRAFT_2020_12 = 'https://json-schema.org/draft/2020-12/schema'
  * like `#/$defs/Host` resolves against the document root, not against the
  * property it sits in. One name defined twice must mean one thing: two
  * validators disagreeing on it would make every `$ref` to it ambiguous.
+ * A definition is copied on the way, so the document never shares an object
+ * with what the validator handed out.
  */
 function hoistDefinitions(
     key: string,
@@ -45,7 +47,7 @@ function hoistDefinitions(
             );
         }
 
-        definitions[name] = definition;
+        definitions[name] = structuredClone(definition);
     }
 }
 
@@ -117,6 +119,10 @@ function collectSchemaEntries<T>(
  * default and the environment variable name (under `options.envKey`,
  * `x-env` unless given). A validator's `$defs` are hoisted into the
  * document's own.
+ *
+ * Only `$defs` are relocated. Any other root-relative `$ref` a validator
+ * describes (`#`, `#/properties/…`) is NOT rewritten, so it resolves against
+ * this document's root rather than against the property it was written for.
  *
  * A function-valued default is process-derived (cwd, NODE_ENV) and not
  * portable, so it is omitted.
