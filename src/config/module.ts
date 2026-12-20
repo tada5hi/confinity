@@ -237,19 +237,9 @@ export class Config<T> implements IConfig<T> {
         for (const file of this.files) {
             const exists = await fs.promises.access(file).then(() => true, () => false);
 
-            if (!exists) {
-                continue;
+            if (exists) {
+                this.addDocument(documents, file, await this.readFile(file, this.read));
             }
-
-            let raw : unknown;
-
-            try {
-                raw = await this.read(file);
-            } catch (cause) {
-                throw new LoadError(file, { cause });
-            }
-
-            this.addDocument(documents, file, raw);
         }
 
         const sources = this.readSources(documents, options);
@@ -261,19 +251,9 @@ export class Config<T> implements IConfig<T> {
         const documents : ConfigDocument[] = [];
 
         for (const file of this.files) {
-            if (!fs.existsSync(file)) {
-                continue;
+            if (fs.existsSync(file)) {
+                this.addDocument(documents, file, this.readFile(file, this.readSync));
             }
-
-            let raw : unknown;
-
-            try {
-                raw = this.readSync(file);
-            } catch (cause) {
-                throw new LoadError(file, { cause });
-            }
-
-            this.addDocument(documents, file, raw);
         }
 
         const sources = this.readSources(documents, options);
@@ -310,6 +290,28 @@ export class Config<T> implements IConfig<T> {
 
             return key;
         });
+    }
+
+    /**
+     * Run a reader over an existing file, wrapping what it throws (or what
+     * its promise rejects with) in a `LoadError` that names the file.
+     */
+    protected readFile<R>(file: string, reader: (filePath: string) => R) : R {
+        let raw : R;
+
+        try {
+            raw = reader(file);
+        } catch (cause) {
+            throw new LoadError(file, { cause });
+        }
+
+        if (types.isPromise(raw)) {
+            return raw.catch((cause: unknown) => {
+                throw new LoadError(file, { cause });
+            }) as R;
+        }
+
+        return raw;
     }
 
     /**
@@ -414,7 +416,7 @@ export class Config<T> implements IConfig<T> {
             }
         }
 
-        for (const missing of this.findMissing(data, sources.source, issues.length > 0)) {
+        for (const missing of this.findMissing(data, sources.source, !result.success)) {
             if (unreadable.has(missing.path)) {
                 continue;
             }
@@ -457,19 +459,22 @@ export class Config<T> implements IConfig<T> {
 
     /**
      * The required keys no source supplied. A `when` reads the document
-     * through its resolvers, and over a document that is already refused one
-     * of them may well throw: that failure says nothing new, so the check is
-     * dropped rather than allowed to replace the issues collected so far.
+     * through its resolvers, and when validation refused the document, that
+     * is an UNVALIDATED document, over which one of them may well throw: that
+     * failure says nothing new, so the check is dropped rather than allowed
+     * to replace the issues collected so far. An unreadable variable alone
+     * leaves a validated document behind, so a `when` throwing over it is a
+     * fault of its own and propagates.
      */
     protected findMissing(
         data: Partial<T>,
         source: SchemaRequiredSource<T>,
-        refused: boolean,
+        unvalidated: boolean,
     ) : SchemaRequiredMissing[] {
         try {
             return findSchemaRequiredMissing(this.schema, data, { source });
         } catch (error) {
-            if (refused) {
+            if (unvalidated) {
                 return [];
             }
 

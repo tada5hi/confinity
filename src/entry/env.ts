@@ -72,6 +72,18 @@ export function resolveSchemaEnvReader(entry: SchemaEntryInput<any, any>) : Sche
  * `key` names the entry when it spells no `path` of its own.
  */
 export function assertSchemaEntryEnv(entry: SchemaEntryInput<any, any>, key?: string) : void {
+    assertEnvDeclaration(entry, entry.env ? resolveSchemaEnvReader(entry) : undefined, key);
+}
+
+/**
+ * {@link assertSchemaEntryEnv} over a reader already resolved, so a read
+ * resolves it once.
+ */
+function assertEnvDeclaration(
+    entry: SchemaEntryInput<any, any>,
+    reader: SchemaEnvReader | undefined,
+    key?: string,
+) : void {
     if (!entry.env) {
         if (entry.envFile) {
             const label = entry.path || key;
@@ -84,7 +96,7 @@ export function assertSchemaEntryEnv(entry: SchemaEntryInput<any, any>, key?: st
         return;
     }
 
-    if (!resolveSchemaEnvReader(entry)) {
+    if (!reader) {
         throw new OptionsError(
             `The config key at "${entry.path || key || entry.env}" names the environment variable ${entry.env} ` +
             'but no reader can be inferred; set readEnv.',
@@ -97,6 +109,10 @@ type RawValue = {
      * The variable the value came from: the entry's own, or its `*_FILE`.
      */
     name: string,
+    /**
+     * The absolute path of the file the value was read from, if it was.
+     */
+    file?: string,
     value: string
 };
 
@@ -131,6 +147,7 @@ function readRawValue(
             try {
                 return {
                     name: fileEnv,
+                    file: filePath,
                     value: fs.readFileSync(filePath, 'utf8').replace(/\r?\n$/, ''),
                 };
             } catch (cause) {
@@ -174,9 +191,11 @@ export function readSchemaEntryFromEnv<T, K extends keyof T>(
     source: Envix = envix,
     options: SchemaEnvReadOptions = {},
 ) : T[K] | undefined {
-    assertSchemaEntryEnv(entry);
+    const reader = entry.env ? resolveSchemaEnvReader(entry) : undefined;
 
-    if (!entry.env) {
+    assertEnvDeclaration(entry, reader);
+
+    if (!entry.env || !reader) {
         return undefined;
     }
 
@@ -188,12 +207,12 @@ export function readSchemaEntryFromEnv<T, K extends keyof T>(
 
     if (entry.blank === 'reject' && raw.value.trim().length === 0) {
         throw new InvalidValueError({
-            message: `The environment variable ${raw.name} is set but blank.`,
+            message: raw.file ?
+                `The file "${raw.file}" named by the environment variable ${raw.name} is blank.` :
+                `The environment variable ${raw.name} is set but blank.`,
             keys: [raw.name],
         });
     }
-
-    const reader = resolveSchemaEnvReader(entry) as SchemaEnvReader;
 
     return reader(raw.value, raw.name) as T[K] | undefined;
 }

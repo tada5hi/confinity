@@ -146,7 +146,7 @@ async function loadBoth(config: Config<App>, options: ConfigLoadOptions<App> = {
     return async;
 }
 
-async function failBoth(config: Config<App>, options: ConfigLoadOptions<App> = {}) : Promise<ConfigError> {
+async function failBoth<T = App>(config: Config<T>, options: ConfigLoadOptions<T> = {}) : Promise<ConfigError> {
     let sync : unknown;
 
     try {
@@ -729,11 +729,35 @@ describe('a throwing `when`', () => {
         expect(() => config.loadSync({ env: {} })).toThrow(failure);
     });
 
-    it('should not replace the issues of a refused document', async () => {
+    it('should not replace the issues of a document validation refused', async () => {
         const error = await config.load({ env: { MODE: 'c' } }).catch((e: unknown) => e) as ConfigError;
 
         expect(error).toBeInstanceOf(ConfigError);
         expect(error.issues.map((issue) => issue.path)).toEqual(['mode']);
+    });
+
+    it('should propagate when only a variable could not be read', async () => {
+        const withPort = defineConfig<{ port: number, token: string }, 'token'>({
+            port: {
+                validator: createValidator(z.number()),
+                description: 'A port.',
+                default: 1,
+                env: 'PORT',
+            },
+            token: {
+                validator: createValidator(z.string()),
+                description: 'A token.',
+                required: {
+                    when: () => {
+                        throw failure;
+                    },
+                },
+            },
+        });
+
+        // the unreadable PORT leaves a document that validates
+        expect(() => withPort.loadSync({ env: { PORT: 'abc' } })).toThrow(failure);
+        await expect(withPort.load({ env: { PORT: 'abc' } })).rejects.toThrow(failure);
     });
 });
 
@@ -761,9 +785,9 @@ describe('groups', () => {
 
     it('should report every missing key of a partial group', async () => {
         type Mail = {
-            host: string, 
-            user: string, 
-            password: string 
+            host: string,
+            user: string,
+            password: string
         };
 
         const entry = (env: string) => ({
@@ -877,6 +901,30 @@ describe('*_FILE', () => {
                 env: 'TOKEN',
                 code: 'env',
                 message: `The file "${path.join(DATA, 'missing.txt')}" named by the environment variable TOKEN_FILE could not be read.`,
+            },
+        ]);
+    });
+
+    it('should call a blank file blank, not the variable naming it', async () => {
+        const config = defineConfig<{ secret: string }>({
+            secret: {
+                validator: createValidator(z.string()),
+                description: 'A secret.',
+                default: '',
+                env: 'SECRET',
+                envFile: true,
+                blank: 'reject',
+            },
+        }, { cwd: DATA });
+
+        const error = await failBoth(config, { env: { SECRET_FILE: 'blank.txt' } });
+
+        expect(error.issues).toEqual([
+            {
+                path: 'secret',
+                env: 'SECRET',
+                code: 'env',
+                message: `The file "${path.join(DATA, 'blank.txt')}" named by the environment variable SECRET_FILE is blank.`,
             },
         ]);
     });
@@ -1121,10 +1169,10 @@ describe('safeReadSchemaFromEnv', () => {
 
         const source = new Envix({
             read: (key) => ({
-                A: 'x', 
-                B: 'y', 
-                C: '3', 
-            } as Record<string, string>)[key], 
+                A: 'x',
+                B: 'y',
+                C: '3',
+            } as Record<string, string>)[key],
         });
 
         const { data, failures } = safeReadSchemaFromEnv(schema, source);
