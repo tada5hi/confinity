@@ -93,6 +93,7 @@ confinity v3 contains the config kit, with these changes:
 | `SCHEMA_SYMBOL = Symbol.for('authup.server-config-kit.schema')` | `Symbol.for('confinity.schema')`. For the bare passes, declare every section with confinity's `defineSchema`; inside `defineConfig` a plain nested object is a section. |
 | A plain `Error` for a resolve cycle, an unknown `get` path, a value that is neither entry nor schema, a JSON Schema location conflict | `OptionsError` (extends `ConfinityError`). |
 | `readEnvInt` throwing a plain `Error`              | envix's `InvalidValueError` naming the variable in `keys`, like the other strict readers.  |
+| `isSchema`, `isSchemaEntry`, `assertSchemaValue`, `SchemaPathGetter` exported | Internal. Use `isSchemaInput` for a declared section and `isSchemaEntryInput` for an entry. |
 | `SchemaRequiredSource` = `{ env, file }`           | Also `overrides`.                                                                         |
 | Hand-written layering of the passes                | `defineConfig(...).load()` runs them all and throws one `ConfigError`; the passes are still exported. |
 
