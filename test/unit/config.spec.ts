@@ -982,15 +982,8 @@ describe('construction', () => {
         const nested = defineSchema<{ secret: string }>({ secret: { ...entry, envFile: true } });
 
         expect(() => defineConfig<{ nested: { secret: string } }>({ nested })).toThrow(new OptionsError(
-            'The config key at "secret" sets envFile but names no environment variable; set env.',
+            'The config key at "nested.secret" sets envFile but names no environment variable; set env.',
         ));
-    });
-
-    it('should refuse a value that is neither an entry nor a schema', () => {
-        expect(() => defineConfig<{ nested: { secret: string } }>({
-            // a section nobody declared with defineSchema()
-            nested: { secret: entry } as any,
-        })).toThrow(OptionsError);
     });
 
     it('should be constructible from an already declared schema', () => {
@@ -998,6 +991,199 @@ describe('construction', () => {
         const config = new Config(schema);
 
         expect(config.loadSync({ env: {} }).data).toEqual({ name: '' });
+    });
+});
+
+describe('nested sections', () => {
+    type Db = { host: string, port: number };
+    type Nested = { port: number, db: Db };
+
+    const string = (extra: Record<string, unknown> = {}) => ({
+        validator: createValidator(z.string()),
+        description: 'A string.',
+        default: 'localhost',
+        ...extra,
+    });
+
+    const number = (extra: Record<string, unknown> = {}) => ({
+        validator: createValidator(z.number().int()),
+        description: 'A number.',
+        default: 5432,
+        ...extra,
+    });
+
+    function createNested(options: ConfigOptions = {}) {
+        return defineConfig<Nested>({
+            port: number({ default: 3000, env: 'PORT' }),
+            db: {
+                host: string({ env: 'DB_HOST' }),
+                port: number({ env: 'DB_PORT' }),
+            },
+        }, {
+            cwd: DATA, 
+            files: 'nested.yml', 
+            ...options, 
+        });
+    }
+
+    it('should read a plain nested section under its key, from a file and from env', async () => {
+        const file = await loadBoth(createNested() as unknown as Config<App>, { env: {} });
+
+        expect(file.data).toEqual({ port: 4000, db: { host: 'db.example', port: 5432 } });
+
+        const env = await loadBoth(createNested() as unknown as Config<App>, { env: { DB_HOST: 'env.example', DB_PORT: '6000' } });
+
+        expect(env.data).toEqual({ port: 4000, db: { host: 'env.example', port: 6000 } });
+    });
+
+    it('should derive the path through two levels', () => {
+        const config = defineConfig<{ cache: { redis: { host: string } } }>({ cache: { redis: { host: string() } } }, { cwd: DATA, files: 'nested.yml' });
+
+        expect(config.loadSync({ env: {} }).data).toEqual({ cache: { redis: { host: 'redis.example' } } });
+    });
+
+    it('should keep an explicit path', () => {
+        const config = defineConfig<{ db: { host: string } }>({ db: { host: string({ path: 'legacy.host' }) } }, { cwd: DATA, files: 'nested.yml' });
+
+        expect(config.loadSync({ env: {} }).data).toEqual({ db: { host: 'legacy.example' } });
+    });
+
+    it('should keep the prefix of a section declared with pathPrefix', () => {
+        const db = defineSchema<{ host: string }>({ host: string() }, { pathPrefix: 'database' });
+        const config = defineConfig<{ db: { host: string } }>({ db }, { cwd: DATA, files: 'nested.yml' });
+
+        expect(config.loadSync({ env: {} }).data).toEqual({ db: { host: 'prefixed.example' } });
+    });
+
+    it('should read a declared section without pathPrefix under its key', () => {
+        const db = defineSchema<{ host: string }>({ host: string() });
+        const config = defineConfig<{ db: { host: string } }>({ db }, { cwd: DATA, files: 'nested.yml' });
+
+        expect(config.loadSync({ env: {} }).data).toEqual({ db: { host: 'db.example' } });
+        // the caller's section is not rewritten
+        expect(db.host.path).toBeUndefined();
+    });
+
+    it('should place one section object at every location it is used', () => {
+        const section = { host: string() };
+
+        const first = defineConfig<{ db: { host: string } }>({ db: section }, { cwd: DATA, files: 'nested.yml' });
+        const second = defineConfig<{ legacy: { host: string } }>({ legacy: section }, { cwd: DATA, files: 'nested.yml' });
+        const both = defineConfig<{ db: { host: string }, legacy: { host: string } }>({
+            db: section,
+            legacy: section,
+        }, { cwd: DATA, files: 'nested.yml' });
+
+        expect(first.loadSync({ env: {} }).data).toEqual({ db: { host: 'db.example' } });
+        expect(second.loadSync({ env: {} }).data).toEqual({ legacy: { host: 'legacy.example' } });
+        expect(both.loadSync({ env: {} }).data).toEqual({
+            db: { host: 'db.example' },
+            legacy: { host: 'legacy.example' },
+        });
+        expect(section.host).not.toHaveProperty('path');
+    });
+
+    it('should use the derived paths for groups, required, resolve, unknown keys and the JSON Schema', async () => {
+        const config = defineConfig<{ url: string, db: Db }, 'url'>({
+            url: {
+                validator: createValidator(z.string()),
+                description: 'A url.',
+                resolve: ({ get }) => `postgres://${get('db.host') as string}:${get('db.port') as number}`,
+            },
+            db: {
+                host: string({ env: 'DB_HOST', required: true }),
+                port: number({ env: 'DB_PORT' }),
+            },
+        }, { cwd: DATA, groups: [['db.host', 'db.port']] });
+
+        const error = await failBoth(config, { env: { DB_PORT: '6000' } });
+
+        expect(error.issues).toEqual([
+            {
+                path: 'db.host',
+                env: 'DB_HOST',
+                code: 'required',
+                message: 'is required but not set.',
+            },
+            {
+                path: 'db.host',
+                env: 'DB_HOST',
+                code: 'group',
+                message: 'must be set together with "db.port".',
+            },
+        ]);
+
+        const withFile = defineConfig<{ url: string, db: Db }, 'url'>(config.schema as any, { cwd: DATA, files: 'nested.yml' });
+        const result = withFile.loadSync({ env: {} });
+
+        expect(result.data.url).toEqual('postgres://db.example:5432');
+        expect(result.unknownKeys).toContain('db.retired');
+        expect(result.unknownKeys).not.toContain('db.host');
+
+        const document = config.toJSONSchema({ title: 'nested' }) as { properties: Record<string, any> };
+
+        expect(document.properties.db).toEqual({
+            type: 'object',
+            properties: {
+                host: {
+                    type: 'string',
+                    description: 'A string.',
+                    default: 'localhost',
+                    'x-env': 'DB_HOST',
+                },
+                port: expect.objectContaining({ type: 'integer', 'x-env': 'DB_PORT' }),
+            },
+        });
+    });
+
+    it('should refuse an entry without a description, naming its location', () => {
+        expect(() => defineConfig<{ db: { host: string } }>({ db: { host: { validator: createValidator(z.string()), default: 'x' } as any } })).toThrow(new OptionsError(
+            'The config key at "db.host" declares a validator but no description; set description.',
+        ));
+    });
+
+    it('should refuse an entry whose validator is not a validup validator, naming its location', () => {
+        expect(() => defineConfig<{ db: { host: string } }>({
+            db: {
+                host: {
+                    validator: 'string', 
+                    description: 'A host.', 
+                    default: 'x', 
+                } as any, 
+            }, 
+        })).toThrow(new OptionsError(
+            'The config key at "db.host" declares a description but no validup validator; set validator.',
+        ));
+    });
+
+    it('should refuse a value that is neither an entry nor an object, naming its location', () => {
+        expect(() => defineConfig<{ db: { host: string } }>({ db: { host: 5 as any } }))
+            .toThrow(new OptionsError(
+                'The config key "db.host" is neither an entry nor a schema. ' +
+                'An entry declares a validup `validator` and a `description`; a nested schema ' +
+                'has to be declared with defineSchema().',
+            ));
+        expect(() => defineConfig<{ db: { host: string } }>({ db: [] as any })).toThrow(OptionsError);
+    });
+
+    it('should not mistake an object-valued entry for a section', () => {
+        type Connection = { host: string };
+
+        const connection = {
+            validator: createValidator(z.object({ host: z.string() })),
+            description: 'A connection.',
+            default: { host: 'default.example' },
+        };
+
+        const config = defineConfig<{ connection: Connection, db: { connection: Connection } }>({
+            connection,
+            db: { connection },
+        }, { cwd: DATA, files: 'nested.yml' });
+
+        expect(config.loadSync({ env: {} }).data).toEqual({
+            connection: { host: 'conn.example' },
+            db: { connection: { host: 'default.example' } },
+        });
     });
 });
 

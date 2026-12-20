@@ -34,6 +34,7 @@ import type { SchemaEnvFailure } from '../source/types';
 import { mountSchema } from '../validation/module';
 import { findSchemaRequiredMissing } from '../validation/required';
 import { copy } from './copy';
+import { prepareSchema } from './prepare';
 import { sanitize } from './sanitize';
 import type {
     ConfigJSONSchemaOptions,
@@ -185,6 +186,10 @@ function flattenIssues(issues: Issue[], output: Issue[] = []) : Issue[] {
  * environment, overrides), validates the merged document and resolves its
  * derived keys.
  *
+ * The schema is prepared first (see `prepareSchema`): a nested plain object
+ * is a section, and an entry in it without a `path` reads from under the
+ * key the section is nested at. `schema` is that prepared copy.
+ *
  * Everything wrong with the document is collected and thrown as ONE
  * {@link ConfigError}. What is wrong with the declaration itself throws an
  * `OptionsError` here in the constructor, and a file that exists but cannot
@@ -208,7 +213,7 @@ export class Config<T> implements IConfig<T> {
     protected readonly container : Container;
 
     constructor(schema: SchemaInput<T>, options: ConfigOptions = {}) {
-        this.schema = schema;
+        this.schema = prepareSchema(schema);
         this.cwd = options.cwd ?? process.cwd();
 
         const files = typeof options.files === 'string' ? [options.files] : options.files ?? [];
@@ -218,7 +223,7 @@ export class Config<T> implements IConfig<T> {
         this.read = options.read ?? ((filePath) => read(filePath));
         this.readSync = options.readSync ?? ((filePath) => readSync(filePath));
 
-        this.keys = collectKeys(schema);
+        this.keys = collectKeys(this.schema);
 
         for (const key of this.keys) {
             assertSchemaEntryEnv(key.entry, key.keys.at(-1));
@@ -228,7 +233,7 @@ export class Config<T> implements IConfig<T> {
 
         this.container = new Container();
 
-        mountSchema(this.container, schema as SchemaInput<Record<string, any>>);
+        mountSchema(this.container, this.schema as SchemaInput<Record<string, any>>);
     }
 
     async load(options: ConfigLoadOptions<T> = {}) : Promise<ConfigLoadResult<T>> {

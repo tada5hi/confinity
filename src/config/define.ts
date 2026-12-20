@@ -5,7 +5,6 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { defineSchema } from '../schema/define';
 import type { Schema, SchemaInput } from '../schema/types';
 import { Config } from './module';
 import type { ConfigOptions } from './types';
@@ -14,8 +13,9 @@ import type { ConfigOptions } from './types';
  * Declare a configuration: the schema of its keys, plus where its files are
  * and which keys belong together.
  *
- * The object given IS the root schema: it is declared with `defineSchema`
- * here, so only a nested section is declared by hand. As there, the
+ * The object given IS the root schema, and a nested section is a plain
+ * object: it is declared here, and an entry in it without a `path` reads
+ * from under the key the section is nested at (see `Config`). The
  * parameter type is the exhaustiveness guard, so `T` (and the derived keys
  * `D`, the variable names `E`) are supplied explicitly.
  */
@@ -27,5 +27,5 @@ export function defineConfig<
     schema: Schema<T, D, E>,
     options: ConfigOptions = {},
 ) : Config<T> {
-    return new Config<T>(defineSchema(schema) as SchemaInput<T>, options);
+    return new Config<T>(schema as SchemaInput<T>, options);
 }
