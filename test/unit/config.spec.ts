@@ -1064,6 +1064,54 @@ describe('nested sections', () => {
         expect(db.host.path).toBeUndefined();
     });
 
+    it('should read a section nested in a pathPrefix section under that prefix', async () => {
+        type Replica = { host: string, port: number };
+        type Prefixed = { db: { host: string, replica: Replica } };
+
+        const createPrefixed = () => defineConfig<Prefixed>({
+            db: defineSchema<Prefixed['db']>({
+                host: string({ env: 'DB_HOST' }),
+                replica: {
+                    host: string({ env: 'REPLICA_HOST' }),
+                    port: number({ path: 'database.replica.port', env: 'REPLICA_PORT' }),
+                },
+            }, { pathPrefix: 'database' }),
+        }, { cwd: DATA, files: 'nested.yml' });
+
+        const file = await loadBoth(createPrefixed() as unknown as Config<App>, { env: {} });
+
+        expect(file.data).toEqual({ db: { host: 'prefixed.example', replica: { host: 'replica.example', port: 6543 } } });
+        expect(file.unknownKeys).not.toContain('database.replica.host');
+
+        const env = await loadBoth(createPrefixed() as unknown as Config<App>, { env: { REPLICA_HOST: 'env.example', REPLICA_PORT: '7000' } });
+
+        expect(env.data).toEqual({ db: { host: 'prefixed.example', replica: { host: 'env.example', port: 7000 } } });
+    });
+
+    it('should place a prefixed section two levels deep at its prefix', () => {
+        type Store = { host: string, replica: { host: string } };
+        type Deep = { a: { b: { store: Store } } };
+
+        const config = defineConfig<Deep>({
+            a: {
+                b: {
+                    store: defineSchema<Store>({
+                        host: string(),
+                        replica: { host: string() },
+                    }, { pathPrefix: 'outer.inner.store' }),
+                },
+            },
+        }, { cwd: DATA, files: 'nested.yml' });
+
+        expect(config.loadSync({ env: {} }).data).toEqual({ a: { b: { store: { host: 'deep-prefixed.example', replica: { host: 'deep-replica.example' } } } } });
+    });
+
+    it('should keep an explicit path inside a section nested in a prefixed one', () => {
+        const config = defineConfig<{ db: { replica: { host: string } } }>({ db: defineSchema<{ replica: { host: string } }>({ replica: { host: string({ path: 'legacy.host' }) } }, { pathPrefix: 'database' }) }, { cwd: DATA, files: 'nested.yml' });
+
+        expect(config.loadSync({ env: {} }).data).toEqual({ db: { replica: { host: 'legacy.example' } } });
+    });
+
     it('should place one section object at every location it is used', () => {
         const section = { host: string() };
 
@@ -1113,7 +1161,18 @@ describe('nested sections', () => {
             },
         ]);
 
-        const withFile = defineConfig<{ url: string, db: Db }, 'url'>(config.schema as any, { cwd: DATA, files: 'nested.yml' });
+        // a fresh plain declaration, so this checks derivation rather than re-preparation
+        const withFile = defineConfig<{ url: string, db: Db }, 'url'>({
+            url: {
+                validator: createValidator(z.string()),
+                description: 'A url.',
+                resolve: ({ get }) => `postgres://${get('db.host') as string}:${get('db.port') as number}`,
+            },
+            db: {
+                host: string({ env: 'DB_HOST', required: true }),
+                port: number({ env: 'DB_PORT' }),
+            },
+        }, { cwd: DATA, files: 'nested.yml' });
         const result = withFile.loadSync({ env: {} });
 
         expect(result.data.url).toEqual('postgres://db.example:5432');
@@ -1159,9 +1218,8 @@ describe('nested sections', () => {
     it('should refuse a value that is neither an entry nor an object, naming its location', () => {
         expect(() => defineConfig<{ db: { host: string } }>({ db: { host: 5 as any } }))
             .toThrow(new OptionsError(
-                'The config key "db.host" is neither an entry nor a schema. ' +
-                'An entry declares a validup `validator` and a `description`; a nested schema ' +
-                'has to be declared with defineSchema().',
+                'The config key at "db.host" is neither an entry nor a section; ' +
+                'an entry declares a validup `validator` and a `description`, a section is a plain object.',
             ));
         expect(() => defineConfig<{ db: { host: string } }>({ db: [] as any })).toThrow(OptionsError);
     });

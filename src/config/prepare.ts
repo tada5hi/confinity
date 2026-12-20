@@ -8,7 +8,7 @@
 import { isObject, isValidator } from 'validup';
 import { isSchemaEntryInput } from '../entry/check';
 import { OptionsError } from '../errors';
-import { assertSchemaValue } from '../schema/check';
+import { SCHEMA_PREFIX_SYMBOL } from '../schema/constants';
 import { defineSchema } from '../schema/define';
 import type { SchemaInput } from '../schema/types';
 
@@ -49,7 +49,9 @@ function assertNotHalfEntry(value: Record<string, unknown>, location: string) : 
  * entry is a section, declared whether or not the caller declared it, and
  * an entry without a `path` in a section nested at `a.b` reads from
  * `a.b.<key>`. An entry with a `path` (one spelled, or one a `pathPrefix`
- * stamped) keeps it, and a root-level entry is left as it is.
+ * stamped) keeps it, and a root-level entry is left as it is. A section
+ * declared with a `pathPrefix` is the location of what it nests, so a
+ * plain section inside it reads from `<prefix>.<key>`.
  *
  * Entries and sections are copied where they are stamped, never written
  * into, so one section object can be placed at several locations.
@@ -73,12 +75,21 @@ export function prepareSchema<T>(
         }
 
         if (!isPlainObject(value)) {
-            assertSchemaValue(location);
+            throw new OptionsError(
+                `The config key at "${location}" is neither an entry nor a section; ` +
+                'an entry declares a validup `validator` and a `description`, a section is a plain object.',
+            );
         }
 
         assertNotHalfEntry(value, location);
 
-        output[key] = prepareSchema<any>(value as SchemaInput<any>, keys);
+        // a section declared with a pathPrefix places what it nests there
+        const prefix = (value as Record<symbol, unknown>)[SCHEMA_PREFIX_SYMBOL];
+
+        output[key] = prepareSchema<any>(
+            value as SchemaInput<any>,
+            typeof prefix === 'string' ? prefix.split('.') : keys,
+        );
     }
 
     return defineSchema(output as any) as SchemaInput<T>;

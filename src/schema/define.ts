@@ -6,7 +6,7 @@
  */
 
 import { isSchemaEntryInput } from '../entry/check';
-import { SCHEMA_SYMBOL } from './constants';
+import { SCHEMA_PREFIX_SYMBOL, SCHEMA_SYMBOL } from './constants';
 import type { Schema, SchemaDefineOptions } from './types';
 
 /**
@@ -54,6 +54,12 @@ export function defineSchema<
     });
 
     if (options.pathPrefix) {
+        Object.defineProperty(schema, SCHEMA_PREFIX_SYMBOL, {
+            value: options.pathPrefix,
+            enumerable: false,
+            configurable: true,
+        });
+
         const keys = Object.keys(schema) as (keyof Schema<T, D, E>)[];
 
         for (const key of keys) {

@@ -7,7 +7,16 @@ cache:
     host: redis.example
 database:
   host: prefixed.example
+  replica:
+    host: replica.example
+    port: 6543
 legacy:
   host: legacy.example
 connection:
   host: conn.example
+outer:
+  inner:
+    store:
+      host: deep-prefixed.example
+      replica:
+        host: deep-replica.example

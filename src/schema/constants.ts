@@ -6,3 +6,9 @@
  */
 
 export const SCHEMA_SYMBOL = Symbol.for('confinity.schema');
+
+/**
+ * The `pathPrefix` a schema was declared with, so `defineConfig` places a
+ * section nested inside it under the same prefix.
+ */
+export const SCHEMA_PREFIX_SYMBOL = Symbol.for('confinity.schema.prefix');
