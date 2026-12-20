@@ -13,7 +13,7 @@ Status: accepted (2026-12-20). Both decisions are made, see below.
 - New: one error listing every bad key by env name and path, never its value.
 - New: all-or-none key groups, `*_FILE` secrets, and an env reader inferred for plain string, number and boolean types.
 - JSON Schema export stays, built from each validator's `describe()` (draft 2020-12); the env annotation key is configurable.
-- Dependencies: `validup` (peer), `envix`, `locter`. `pathtrace` and `smob` go. Node floor rises to 24.
+- Dependencies: `validup`, `envix`, `locter`. `pathtrace` and `smob` go. Node floor rises to 24.
 
 ## Decisions
 - `Store`, `FSStore`, `Container`, `NamingScheme` and file-name namespaces are removed. Several files still layer in order.
