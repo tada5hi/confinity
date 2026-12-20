@@ -2,7 +2,7 @@
 
 ## Overview
 
-A configuration is a **schema** of **entries**, one per key of the config type `T`, with nested **sections** declared by `defineSchema`. `defineConfig(schema, options)` declares the root schema and returns a `Config`; `load()` / `loadSync()` run one pipeline:
+A configuration is a **schema** of **entries**, one per key of the config type `T`, with nested **sections**. `defineConfig(schema, options)` returns a `Config`, whose constructor prepares the schema (`prepareSchema`); `load()` / `loadSync()` run one pipeline:
 
 ```
 defaults ─┐
@@ -21,8 +21,9 @@ Every pass is also an exported function over a `SchemaInput`, so a caller can la
 An **entry** is an object with a `validator` (a validup `Validator` descriptor, i.e. `{ run, describe? }` checked by `isValidator`, or a bare `ValidatorFn`) and a string `description`. Optional fields: `default` (value or function), `path`, `env`, `readEnv`, `envFile`, `blank`, `resolve`, `required`.
 
 - **Typing.** `Schema<T, D, E>` maps every key of `T` (`-?`, so optional keys too) to an entry or, for a plain-object value, a nested `Schema`. `default` is required unless the key is in `D`. The validator is bound to `T[K]`. `readEnv` without `env` is a type error; `env` without `readEnv` is fine (the reader is inferred). `SchemaInput` / `SchemaEntryInput` are the loose shapes every pass accepts.
-- **Sections are declared.** `defineSchema` defines a non-enumerable, configurable `SCHEMA_SYMBOL` (`Symbol.for('confinity.schema')`) property; `isSchemaInput` checks only that. A spread therefore drops it, and an object-valued key is never mistaken for a section. A value that is neither throws `OptionsError` via `assertSchemaValue` in every pass.
-- **Paths.** Each entry is read from its absolute dotted `path` in a file, default the key name. `pathPrefix` fills in `<prefix>.<key>` for entries that spell none (cloning the entry). Every pass addresses files by path and values by the config's own key shape.
+- **Sections for the passes are declared.** `defineSchema` defines a non-enumerable, configurable `SCHEMA_SYMBOL` (`Symbol.for('confinity.schema')`) property; `isSchemaInput` checks only that. A spread drops it. A value that is neither entry nor declared section throws `OptionsError` via `assertSchemaValue` in every pass.
+- **Paths.** Each entry is read from its absolute dotted `path` in a file; in the bare passes an entry without one is read at its own key name. `pathPrefix` fills in `<prefix>.<key>` for entries that spell none (cloning the entry). Every pass addresses files by path and values by the config's own key shape.
+- **`prepareSchema` (`src/config/prepare.ts`, internal).** Recursively copies the schema given to `Config`: an entry stays an entry; any other plain object becomes a declared section; an entry without a `path` nested at `a.b` gets `path: 'a.b.<key>'` (root entries and entries with a `path`, including `pathPrefix`-stamped ones, are kept). Nothing the caller passed is written into, so one section object can sit at several locations. An object with a validator but no description (or a description but no validup validator) throws `OptionsError` naming the location; a non-object, non-entry value goes through `assertSchemaValue` with the location. `Config.schema` is the prepared copy.
 
 ## Sources
 

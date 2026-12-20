@@ -13,6 +13,7 @@ confinity/
 │   │   ├── module.ts       # Config implements IConfig: load / loadSync / toJSONSchema
 │   │   ├── types.ts        # IConfig, ConfigOptions, ConfigLoadOptions, ConfigLoadResult, Reader, ReaderSync, DeepPartial
 │   │   ├── copy.ts         # copy: structural copy of plain objects/arrays (cycle-safe), internal
+│   │   ├── prepare.ts      # prepareSchema: plain nested sections + derived paths, internal
 │   │   └── sanitize.ts     # sanitize: strip __proto__/constructor/prototype keys, internal
 │   ├── entry/
 │   │   ├── check.ts        # isSchemaEntryInput / isSchemaEntry
@@ -67,7 +68,7 @@ confinity/
 
 | Member                          | Visibility | Role                                                                          |
 |---------------------------------|------------|-------------------------------------------------------------------------------|
-| `constructor(schema, options?)` | public     | Resolves `cwd`/`files`/readers, collects the keys, asserts every env declaration, checks `groups`, mounts the validators. Throws `OptionsError`. |
+| `constructor(schema, options?)` | public     | Prepares the schema (`prepareSchema`), resolves `cwd`/`files`/readers, collects the keys, asserts every env declaration, checks `groups`, mounts the validators. Throws `OptionsError`. |
 | `load(options?)`                | public     | Reads existing files (async reader), then `readSources` → `safeRun` → `complete`. |
 | `loadSync(options?)`            | public     | Same with `readSync` and `safeRunSync`.                                       |
 | `toJSONSchema(options)`         | public     | `buildSchemaJSONSchema(this.schema, options)`.                                |
@@ -90,4 +91,4 @@ confinity/
 ```
 
 - **ESM-only**: no CJS entry. Only `dist/` is published; `sideEffects: false`.
-- The public API is whatever `src/index.ts` re-exports. Files not re-exported by a directory barrel (`config/copy.ts`, `config/sanitize.ts`, `entry/describe.ts`, `source/getter.ts`) are internal. `protected` members of `Config` are a subclassing surface, not part of the semver contract.
+- The public API is whatever `src/index.ts` re-exports. Files not re-exported by a directory barrel (`config/copy.ts`, `config/prepare.ts`, `config/sanitize.ts`, `entry/describe.ts`, `source/getter.ts`) are internal. `protected` members of `Config` are a subclassing surface, not part of the semver contract.

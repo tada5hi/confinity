@@ -16,7 +16,7 @@ v3 replaces the store API with a declared configuration. In v2 you loaded files 
 | `Container` (read-only view)                                | Hand out the `data` that `load()` returns. It is a copy, so a consumer cannot change the config through it. |
 | `store.get(key)` / `store.getSync(key)` / `store.has(key)`  | Plain property access on the typed `data`.                                                  |
 | `NamingScheme`, `INamingScheme`, `prefix` / `suffix` / `extensions` discovery | `ConfigOptions.files`: the files are named, in order. Nothing is discovered.  |
-| Namespaces from file names (`project.server.conf` answering `server.*`) | Every file is read from its root. Nest the keys inside the file (`server: { … }`), or give an entry an explicit `path`. |
+| Namespaces from file names (`project.server.conf` answering `server.*`) | Every file is read from its root. Nest the keys in the file (`server: { … }`) and nest the section in `defineConfig` (`server: { host: …, port: … }`); an entry can also spell an explicit `path`. |
 | `DATA_EXTENSIONS`, `MODULE_EXTENSIONS`, `DEFAULT_EXTENSIONS` | Removed with discovery: a module file is only executed if you name it in `files`.         |
 | `ElementError`, `store.add(element)`                        | Removed. Values set in code go in `load({ overrides })`.                                   |
 | `store.elements()` (provenance)                             | `result.files` lists the files that contributed; `result.unknownKeys` the paths no key claims. |
@@ -45,14 +45,14 @@ v3:
 
 ```typescript
 import { createValidator } from '@validup/zod';
-import { defineConfig, defineSchema } from 'confinity';
+import { defineConfig } from 'confinity';
 import { z } from 'zod';
 
 type Server = { host: string, port: number };
 type AppConfig = { server: Server };
 
 const config = defineConfig<AppConfig>({
-    server: defineSchema<Server>({
+    server: {                // a section: read from `server.host`, `server.port`
         host: {
             validator: createValidator(z.string()),
             description: 'The address to bind.',
@@ -65,7 +65,7 @@ const config = defineConfig<AppConfig>({
             default: 3000,
             env: 'PORT',
         },
-    }, { pathPrefix: 'server' }),
+    },
 }, { cwd: 'config', files: ['project.conf', 'project.local.conf'] });
 
 const { data } = await config.load();
@@ -90,13 +90,15 @@ confinity v3 contains the config kit, with these changes:
 | `env` and `readEnv` always given together          | `readEnv` is optional: it is inferred for string, integer, number and boolean validators. `readEnv` without `env` is still refused. |
 | JSON Schema draft-07                               | Draft 2020-12, built from each validator's `describe()`.                                  |
 | `x-authup-env` annotation                          | `x-env` by default; `buildSchemaJSONSchema(schema, { title, envKey: 'x-authup-env' })` keeps the old key. |
-| `SCHEMA_SYMBOL = Symbol.for('authup.server-config-kit.schema')` | `Symbol.for('confinity.schema')`: declare every section with confinity's `defineSchema`. |
+| `SCHEMA_SYMBOL = Symbol.for('authup.server-config-kit.schema')` | `Symbol.for('confinity.schema')`. For the bare passes, declare every section with confinity's `defineSchema`; inside `defineConfig` a plain nested object is a section. |
 | A plain `Error` for a resolve cycle, an unknown `get` path, a value that is neither entry nor schema, a JSON Schema location conflict | `OptionsError` (extends `ConfinityError`). |
 | `readEnvInt` throwing a plain `Error`              | envix's `InvalidValueError` naming the variable in `keys`, like the other strict readers.  |
 | `SchemaRequiredSource` = `{ env, file }`           | Also `overrides`.                                                                         |
 | Hand-written layering of the passes                | `defineConfig(...).load()` runs them all and throws one `ConfigError`; the passes are still exported. |
 
 Behaviours to check when moving from hand-written kit layering to `load()`:
+
+- **Sections passed to `defineConfig` without a `pathPrefix` read under their key.** Kit code that hands its existing `defineSchema` sections to `defineConfig` keeps the location of a prefixed section, but an unprefixed one, which the kit read at the file root, is now read under the key it is nested at. The bare passes (`readSchemaFromFileTree`, `mergeSchemaData`, …) behave as in the kit.
 
 - **Required keys are checked before the final resolve.** Where a required key is missing and a resolver would also throw, `load` reports the missing key in its `ConfigError`.
 - **An override counts as supplied** for `required` and groups whenever its value is not `undefined`, `null` and `''` included, as a file or environment value always did.

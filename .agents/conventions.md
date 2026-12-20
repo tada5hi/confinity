@@ -40,7 +40,7 @@
 
 - Each concern is a **directory** with an `index.ts` barrel: `config/`, `entry/`, `errors/`, `json-schema/`, `schema/`, `source/`, `validation/`. Types sit in the directory's `types.ts`; a class or the main function in `module.ts` (or a file named for what it does: `define.ts`, `check.ts`, `env.ts`).
 - One class per file (`max-classes-per-file`).
-- Internal helpers live in files the barrel does not re-export (`config/copy.ts`, `config/sanitize.ts`, `entry/describe.ts`, `source/getter.ts`).
+- Internal helpers live in files the barrel does not re-export (`config/copy.ts`, `config/prepare.ts`, `config/sanitize.ts`, `entry/describe.ts`, `source/getter.ts`).
 - Imports inside `src/` are extensionless relative imports (`'./module'`).
 
 ## TypeScript

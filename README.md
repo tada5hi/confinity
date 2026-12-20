@@ -88,6 +88,7 @@ type AppConfig = {
     env: 'development' | 'production',
     port: number,
     token: string,
+    db: { host: string, port: number },
 };
 
 // 'token' has no default, so it is listed in the second type argument
@@ -110,6 +111,20 @@ const config = defineConfig<AppConfig, 'token'>({
         env: 'TOKEN',
         envFile: true,
         required: { when: ({ get }) => get('env') === 'production' },
+    },
+    db: {                                   // a section: read from `db.host`, `db.port`
+        host: {
+            validator: createValidator(z.string()),
+            description: 'The database host.',
+            default: 'localhost',
+            env: 'DB_HOST',
+        },
+        port: {
+            validator: createValidator(z.number().int()),
+            description: 'The database port.',
+            default: 5432,
+            env: 'DB_PORT',
+        },
     },
 }, { files: ['app.yml', 'app.local.yml'] });
 
@@ -146,7 +161,7 @@ const result = config.loadSync({
 | `validator`   | validup `Validator` or `ValidatorFn`      | **Required.** Checks (and may transform) the merged value.                  |
 | `description` | `string`                                  | **Required.** Also emitted into the JSON Schema.                            |
 | `default`     | `T[K]` or `() => T[K]`                    | Required unless the key is listed in `D`. A function is called per load.    |
-| `path`        | `string`                                  | The absolute dotted location in a config file. Default: the key name, or `<pathPrefix>.<key>` in a section. |
+| `path`        | `string`                                  | The absolute dotted location in a config file. Default: the key's own location (`db.host` for `host` in section `db`). |
 | `env`         | `string`                                  | The environment variable the key is read from.                              |
 | `readEnv`     | `(raw, name) => unknown`                  | Parses the variable. Inferred from the validator when absent; needs `env`. |
 | `envFile`     | `boolean`                                 | Also read the value from the file `<env>_FILE` names. Needs `env`.         |
@@ -168,30 +183,17 @@ A declaration that can never work throws an `OptionsError` in `defineConfig`: an
 
 ## 🧩 Nested Sections
 
-A key whose value is a section of its own is declared with `defineSchema`. `pathPrefix` places its keys under a location in the file, so a section declares them by their short names:
+Inside `defineConfig`, a plain object that is not an entry is a section, and its keys are read from under the key it is nested at, at any depth:
 
 ```typescript
 import { createValidator } from '@validup/zod';
-import { defineConfig, defineSchema } from 'confinity';
+import { defineConfig } from 'confinity';
 import { z } from 'zod';
 
-type Db = { host: string, port: number };
-type AppConfig = { port: number, db: Db };
-
-const db = defineSchema<Db>({
-    host: {
-        validator: createValidator(z.string()),
-        description: 'The database host.',
-        default: 'localhost',
-        env: 'DB_HOST',
-    },
-    port: {
-        validator: createValidator(z.number().int()),
-        description: 'The database port.',
-        default: 5432,
-        env: 'DB_PORT',
-    },
-}, { pathPrefix: 'db' }); // `host` is read from `db.host` in a file
+type AppConfig = {
+    port: number,
+    cache: { redis: { host: string } },
+};
 
 const config = defineConfig<AppConfig>({
     port: {
@@ -200,11 +202,31 @@ const config = defineConfig<AppConfig>({
         default: 3000,
         env: 'PORT',
     },
-    db,
+    cache: {
+        redis: {
+            host: {                         // read from `cache.redis.host` in a file
+                validator: createValidator(z.string()),
+                description: 'The redis host.',
+                default: 'localhost',
+                env: 'REDIS_HOST',
+            },
+        },
+    },
 });
 ```
 
-A section is told from an entry by the declaration `defineSchema` leaves on it (a non-enumerable `SCHEMA_SYMBOL` marker), never by its shape, so a key whose *value* is an object (a connection options object, say) stays one entry. A spread copies no marker: an object built with `{ ...db }` is declared again. An entry that spells its own `path` keeps it; `pathPrefix` fills in only the missing ones. A plain object that is neither an entry nor a declared section throws an `OptionsError`.
+An object is an entry when it has a validup `validator` and a string `description`; every other plain object is a section. A key whose *value* is an object (a connection options object, say) is therefore declared as one entry with an object validator, and stays one. An object that spells only half an entry (a validator without a description, or the reverse) throws an `OptionsError` naming its location. An entry that spells its own `path` keeps it.
+
+A section object can be shared: `defineConfig` copies what it places, so the same object nested under `primary` and under `replica` reads `primary.*` and `replica.*`.
+
+### `defineSchema` and `pathPrefix`
+
+`defineSchema(schema, { pathPrefix })` declares a section explicitly. It is needed in two cases:
+
+- **To place a section elsewhere than under its key.** `pathPrefix` stamps `<prefix>.<key>` on every entry without a `path`, and `defineConfig` keeps it: `db: defineSchema({ host }, { pathPrefix: 'database' })` reads `database.host`.
+- **To call the lower-level passes yourself.** `defineConfig` derives a nested section's location from its key; the bare passes (see [Lower-Level Passes](#-lower-level-passes)) only walk sections declared with `defineSchema`, and read an entry without a `path` at its own key name.
+
+The declaration is a non-enumerable `SCHEMA_SYMBOL` marker, so a spread (`{ ...db }`) copies no declaration.
 
 ## 🪜 Sources and Precedence
 
