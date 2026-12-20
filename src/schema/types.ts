@@ -29,17 +29,6 @@ export type SchemaResolveContext = {
 
 export type SchemaEntryResolver<V> = (ctx: SchemaResolveContext) => V;
 
-/**
- * The resolve pass's lazy getter over a copy of a document: `output` is that
- * copy, which `get` writes each resolved value into, and `paths` every
- * absolute path the schema holds.
- */
-export type SchemaPathGetter = {
-    output: Record<string, unknown>,
-    paths: string[],
-    get: (path: string) => unknown
-};
-
 export type SchemaRequiredContext = Pick<SchemaResolveContext, 'get'>;
 
 /**

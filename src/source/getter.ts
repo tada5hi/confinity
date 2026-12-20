@@ -8,7 +8,19 @@
 import { isSchemaEntryInput } from '../entry/check';
 import { OptionsError } from '../errors';
 import { assertSchemaValue, isSchemaInput } from '../schema/check';
-import type { SchemaEntryInput, SchemaInput, SchemaPathGetter } from '../schema/types';
+import type { SchemaEntryInput, SchemaInput } from '../schema/types';
+
+/**
+ * The resolve pass's lazy getter over a copy of a document: `output` is that
+ * copy, which `get` writes each resolved value into, and `paths` every
+ * absolute path the schema holds.
+ */
+type SchemaPathGetter = {
+    output: Record<string, unknown>,
+    paths: string[],
+    get: (path: string) => unknown
+};
+
 
 type Slot = {
     entry: SchemaEntryInput<any, any>,

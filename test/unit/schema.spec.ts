@@ -22,7 +22,6 @@ import {
     buildSchemaJSONSchema,
     defineSchema,
     findUnknownSchemaPaths,
-    isSchemaEntry,
     isSchemaEntryInput,
     mergeSchemaData,
     mountSchema,
@@ -954,34 +953,6 @@ describe('isSchemaEntryInput', () => {
         // a container is mounted as a section, never declared as one key's validator
         expect(isSchemaEntryInput({ validator: new Container(), description: '' })).toEqual(false);
         expect(isSchemaEntryInput('entry')).toEqual(false);
-    });
-});
-
-describe('isSchemaEntry', () => {
-    const validator = createValidator(z.string());
-
-    it('should accept a variable with or without its own reader', () => {
-        expect(isSchemaEntry({ validator, description: '' })).toEqual(true);
-        expect(isSchemaEntry({
-            validator,
-            description: '',
-            env: 'NAME',
-        })).toEqual(true);
-        expect(isSchemaEntry({
-            validator,
-            description: '',
-            env: 'NAME',
-            readEnv: readEnvString,
-        })).toEqual(true);
-    });
-
-    it('should refuse a reader without a variable', () => {
-        expect(isSchemaEntry({
-            validator,
-            description: '',
-            readEnv: readEnvString,
-        })).toEqual(false);
-        expect(isSchemaEntry({ description: '' })).toEqual(false);
     });
 });
 

@@ -16,7 +16,7 @@ confinity/
 │   │   ├── prepare.ts      # prepareSchema: plain nested sections + derived paths, internal
 │   │   └── sanitize.ts     # sanitize: strip __proto__/constructor/prototype keys, internal
 │   ├── entry/
-│   │   ├── check.ts        # isSchemaEntryInput / isSchemaEntry
+│   │   ├── check.ts        # isSchemaEntryInput
 │   │   ├── describe.ts     # describeSchemaEntry: the validator's describe(), guarded (internal)
 │   │   ├── env.ts          # resolveSchemaEnvNames / resolveSchemaEnvReader / assertSchemaEntryEnv / readSchemaEntryFromEnv
 │   │   ├── readers.ts      # readEnv* readers
@@ -24,15 +24,15 @@ confinity/
 │   ├── errors/             # ConfinityError (base), ConfigError, LoadError, OptionsError, ConfigIssue
 │   ├── json-schema/        # buildSchemaJSONSchema, SchemaJSONSchemaOptions
 │   ├── schema/
-│   │   ├── check.ts        # isSchema / isSchemaInput / assertSchemaValue
-│   │   ├── constants.ts    # SCHEMA_SYMBOL
+│   │   ├── check.ts        # isSchemaInput; assertSchemaValue (internal)
+│   │   ├── constants.ts    # SCHEMA_SYMBOL; SCHEMA_PREFIX_SYMBOL (internal)
 │   │   ├── define.ts       # defineSchema (+ pathPrefix)
 │   │   └── types.ts        # Schema, SchemaEntry, SchemaInput, SchemaEntryInput, resolver/required/blank types
 │   ├── source/
 │   │   ├── defaults.ts     # buildSchemaDefaults
 │   │   ├── env.ts          # readSchemaFromEnv / safeReadSchemaFromEnv
 │   │   ├── file.ts         # readSchemaFromFileTree / findUnknownSchemaPaths
-│   │   ├── getter.ts       # createSchemaPathGetter: lazy, memoized get(path) (internal)
+│   │   ├── getter.ts       # createSchemaPathGetter + SchemaPathGetter: lazy, memoized get(path) (internal)
 │   │   ├── merge.ts        # mergeSchemaData
 │   │   ├── resolve.ts      # resolveSchemaData
 │   │   └── types.ts        # SchemaEnvFailure, SchemaEnvResult
@@ -91,4 +91,4 @@ confinity/
 ```
 
 - **ESM-only**: no CJS entry. Only `dist/` is published; `sideEffects: false`.
-- The public API is whatever `src/index.ts` re-exports. Files not re-exported by a directory barrel (`config/copy.ts`, `config/prepare.ts`, `config/sanitize.ts`, `entry/describe.ts`, `source/getter.ts`) are internal. `protected` members of `Config` are a subclassing surface, not part of the semver contract.
+- The public API is whatever `src/index.ts` re-exports. Files not re-exported by a directory barrel (`config/copy.ts`, `config/prepare.ts`, `config/sanitize.ts`, `entry/describe.ts`, `source/getter.ts`) are internal, and the `entry/` and `schema/` barrels re-export selectively (`isSchemaEntryInput`, `isSchemaInput`, `SCHEMA_SYMBOL`), so `assertSchemaValue` and `SCHEMA_PREFIX_SYMBOL` stay internal too. `protected` members of `Config` are a subclassing surface, not part of the semver contract.

@@ -10,7 +10,7 @@
  * declaration shapes every pass takes.
  */
 
-export * from './check';
-export * from './constants';
+export { isSchemaInput } from './check';
+export { SCHEMA_SYMBOL } from './constants';
 export * from './define';
 export * from './types';

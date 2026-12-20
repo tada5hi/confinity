@@ -375,7 +375,7 @@ The result is a JSON Schema **draft 2020-12** document shaped like the config fi
 | `buildSchemaJSONSchema(schema, options)`        | The JSON Schema document.                                                |
 | `resolveSchemaEnvReader(entry)` / `resolveSchemaEnvNames(entry)` | An entry's reader, and the variables it is read from. |
 | `isSchemaEntryInput(value)`                     | Whether a value is an entry (a validator and a description).             |
-| `isSchemaInput(value)` / `isSchema(value)`      | Whether a value is a schema declared by `defineSchema`.                  |
+| `isSchemaInput(value)`                          | Whether a value is a schema declared by `defineSchema`.                  |
 
 `source` is an envix `Envix` (default: the process environment).
 

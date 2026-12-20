@@ -8,7 +8,7 @@
 import { isObject } from 'validup';
 import { OptionsError } from '../errors';
 import { SCHEMA_SYMBOL } from './constants';
-import type { SchemaEntryInput, SchemaInput } from './types';
+import type { SchemaInput } from './types';
 
 /**
  * A schema value is one key's entry or a nested schema, and nothing else.
@@ -24,19 +24,6 @@ export function assertSchemaValue(key: string) : never {
     );
 }
 
-type AnySchema = Record<string, SchemaEntryInput<any, any>>;
-
-/**
- * Whether an object was declared a schema by {@link defineSchema}.
- *
- * This is an identity check, not a validation: the declaration is what makes
- * the object a schema, so there is nothing to re-derive by walking it.
- */
-export function isSchema(input: unknown) : input is AnySchema {
-    return isObject(input) &&
-        (input as Record<symbol, unknown>)[SCHEMA_SYMBOL] === true;
-}
-
 /**
  * A nested SCHEMA rather than one key's entry.
  *
@@ -46,5 +33,8 @@ export function isSchema(input: unknown) : input is AnySchema {
  * without guessing.
  */
 export function isSchemaInput(input: unknown): input is SchemaInput<any> {
-    return isSchema(input);
+    // an identity check, not a validation: the declaration is what makes the
+    // object a schema, so there is nothing to re-derive by walking it
+    return isObject(input) &&
+        (input as Record<symbol, unknown>)[SCHEMA_SYMBOL] === true;
 }

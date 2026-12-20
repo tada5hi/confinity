@@ -39,8 +39,8 @@ One entry point, `src/index.ts`, re-exporting `config/`, `entry/`, `errors/`, `j
 - `defineConfig<T, D, E>(schema, options?)` / `Config` — the configuration: `load`, `loadSync`, `toJSONSchema`, `schema`
 - `defineSchema<T, D, E>(schema, { pathPrefix? })` — declares a section for the bare passes, or places one elsewhere than under its key; `SCHEMA_SYMBOL` is its marker
 - `ConfinityError` + `ConfigError` (carries `issues: ConfigIssue[]`) / `OptionsError` / `LoadError`
-- The env readers (`readEnvString`, `readEnvInt`, `readEnvNumber`, `readEnvBool`, `readEnvBoolStrict`, `readEnvArray`, `readEnvJSON`, `readEnvBoolOrString`, `readEnvRaw`) and the single-key functions (`readSchemaEntryFromEnv`, `resolveSchemaEnvReader`, `resolveSchemaEnvNames`, `assertSchemaEntryEnv`, `isSchemaEntry`, `isSchemaEntryInput`)
-- The whole-schema passes (`buildSchemaDefaults`, `readSchemaFromFileTree`, `findUnknownSchemaPaths`, `readSchemaFromEnv`, `safeReadSchemaFromEnv`, `mergeSchemaData`, `resolveSchemaData`, `mountSchema`, `findSchemaRequiredMissing`, `assertSchemaRequired`, `buildSchemaJSONSchema`) and schema guards (`isSchema`, `isSchemaInput`, `assertSchemaValue`)
+- The env readers (`readEnvString`, `readEnvInt`, `readEnvNumber`, `readEnvBool`, `readEnvBoolStrict`, `readEnvArray`, `readEnvJSON`, `readEnvBoolOrString`, `readEnvRaw`) and the single-key functions (`readSchemaEntryFromEnv`, `resolveSchemaEnvReader`, `resolveSchemaEnvNames`, `assertSchemaEntryEnv`, `isSchemaEntryInput`)
+- The whole-schema passes (`buildSchemaDefaults`, `readSchemaFromFileTree`, `findUnknownSchemaPaths`, `readSchemaFromEnv`, `safeReadSchemaFromEnv`, `mergeSchemaData`, `resolveSchemaData`, `mountSchema`, `findSchemaRequiredMissing`, `assertSchemaRequired`, `buildSchemaJSONSchema`) and the section guard `isSchemaInput`
 - Types: `Schema`, `SchemaEntry`, `SchemaInput`, `SchemaEntryInput`, `ConfigOptions`, `ConfigLoadOptions`, `ConfigLoadResult`, `Reader`, `ReaderSync`, `IConfig`, …
 
 ### Invariants worth not breaking

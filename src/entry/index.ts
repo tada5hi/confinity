@@ -11,7 +11,7 @@
  * calls into these.
  */
 
-export * from './check';
+export { isSchemaEntryInput } from './check';
 export * from './env';
 export * from './readers';
 export * from './types';
