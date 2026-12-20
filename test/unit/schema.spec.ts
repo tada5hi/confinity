@@ -915,7 +915,9 @@ describe('buildSchemaJSONSchema (validup)', () => {
     it('should copy a hoisted definition rather than share it', () => {
         const host = { type: 'string', examples: ['localhost'] };
 
-        const document = buildSchemaJSONSchema(defineSchema<any>({ a: { validator: describedAs({ $ref: '#/$defs/Host', $defs: { Host: host } }), description: '' } }), { title: 'app' }) as any;
+        // `a` carries no default, so it is listed as a derived key
+        const schema = defineSchema<{ a: unknown }, 'a'>({ a: { validator: describedAs({ $ref: '#/$defs/Host', $defs: { Host: host } }), description: '' } });
+        const document = buildSchemaJSONSchema(schema, { title: 'app' }) as { $defs: { Host: typeof host } };
 
         expect(document.$defs.Host).toEqual(host);
         expect(document.$defs.Host).not.toBe(host);
