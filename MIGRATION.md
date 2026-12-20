@@ -1,0 +1,99 @@
+# Migrating from v2 to v3
+
+v3 replaces the store API with a declared configuration. In v2 you loaded files into a store and read untyped values by dotted key; in v3 you declare every key once (validator, default, environment variable, description) and one `load()` returns the validated, typed configuration from defaults, files, environment variables and overrides.
+
+## Requirements
+
+- **Node.js `>=24`** (v2 ran on `>=22`).
+- **`validup`** is a new dependency of confinity and is installed with it. Validators are validup validators; to write them with zod, install `zod` and `@validup/zod` yourself.
+- `pathtrace` and `smob` are no longer dependencies.
+
+## What was removed
+
+| v2                                                          | v3                                                                                         |
+|-------------------------------------------------------------|--------------------------------------------------------------------------------------------|
+| `FSStore`, `Store`                                          | `defineConfig(schema, options)` returns a `Config`; `load()` / `loadSync()` read everything. |
+| `Container` (read-only view)                                | Hand out the `data` that `load()` returns. It is a copy, so a consumer cannot change the config through it. |
+| `store.get(key)` / `store.getSync(key)` / `store.has(key)`  | Plain property access on the typed `data`.                                                  |
+| `NamingScheme`, `INamingScheme`, `prefix` / `suffix` / `extensions` discovery | `ConfigOptions.files`: the files are named, in order. Nothing is discovered.  |
+| Namespaces from file names (`project.server.conf` answering `server.*`) | Every file is read from its root. Nest the keys inside the file (`server: { … }`), or give an entry an explicit `path`. |
+| `DATA_EXTENSIONS`, `MODULE_EXTENSIONS`, `DEFAULT_EXTENSIONS` | Removed with discovery: a module file is only executed if you name it in `files`.         |
+| `ElementError`, `store.add(element)`                        | Removed. Values set in code go in `load({ overrides })`.                                   |
+| `store.elements()` (provenance)                             | `result.files` lists the files that contributed; `result.unknownKeys` the paths no key claims. |
+| `store.reset()`, lazy memoized `get`                        | Removed. Every `load()` reads the sources afresh.                                          |
+| `mergeFn` (custom merge)                                    | Removed. The merge follows the schema: sections merge key by key, every other value is replaced whole. |
+| `onError: 'skip'`                                           | Removed. A missing file is skipped; a file that exists but cannot be parsed throws a `LoadError`. |
+| `Reader` / `ReaderSync` (store options `read` / `readSync`) | Same names and shapes, now `ConfigOptions.read` / `ConfigOptions.readSync`.                 |
+| Types `IStore`, `ReadableStore`, `Resolution`, `Element`, `MergeFn`, `LoadErrorMode`, `StoreOptions`, `NamingOptions`, `FSStoreOptions` | Removed. See `ConfigOptions`, `ConfigLoadOptions`, `ConfigLoadResult`. |
+
+`ConfinityError`, `OptionsError` and `LoadError` remain. `ConfigError` is new: it collects every problem of one load.
+
+## Example
+
+v2:
+
+```typescript
+import { FSStore } from 'confinity';
+
+const store = new FSStore({ cwd: 'config', prefix: 'project' });
+await store.load();          // project.conf, project.server.conf, …
+
+const port = store.getSync<number>('server.port') ?? 3000;   // unchecked
+```
+
+v3:
+
+```typescript
+import { createValidator } from '@validup/zod';
+import { defineConfig, defineSchema } from 'confinity';
+import { z } from 'zod';
+
+type Server = { host: string, port: number };
+type AppConfig = { server: Server };
+
+const config = defineConfig<AppConfig>({
+    server: defineSchema<Server>({
+        host: {
+            validator: createValidator(z.string()),
+            description: 'The address to bind.',
+            default: '0.0.0.0',
+            env: 'HOST',
+        },
+        port: {
+            validator: createValidator(z.number().int().min(1)),
+            description: 'The port to listen on.',
+            default: 3000,
+            env: 'PORT',
+        },
+    }, { pathPrefix: 'server' }),
+}, { cwd: 'config', files: ['project.conf', 'project.local.conf'] });
+
+const { data } = await config.load();
+data.server.port;            // number, validated
+```
+
+A v2 file `project.server.conf` holding `port=4010` was answered under `server`. In v3 that value lives in a named file under its full path (`server.port=4010` in `project.conf`, or `server: { port: 4010 }` in YAML).
+
+Behaviours worth checking in your own code:
+
+- A **v2 `get` fallback chain** (`getSync('server.db.host') ?? getSync('db.host')`) becomes a `resolve` on the more specific key, which reads the other one by its document path: `resolve: ({ value, get }) => value ?? get('db.host')`. `get` reaches keys, not sections.
+- **Values are validated.** A value v2 passed through (a port given as the string `"4010"` in a JSON file) is now refused unless its validator accepts it; environment variables are parsed by their reader first.
+- **Unknown keys are not errors.** They are listed in `result.unknownKeys`; report them if you want them reported.
+
+## From `@authup/server-config-kit`
+
+confinity v3 contains the config kit, with these changes:
+
+| `@authup/server-config-kit`                        | confinity v3                                                                              |
+|----------------------------------------------------|-------------------------------------------------------------------------------------------|
+| `type: z.string()`                                 | `validator: createValidator(z.string())` (from `@validup/zod`), or any validup validator. |
+| `env` and `readEnv` always given together          | `readEnv` is optional: it is inferred for string, integer, number and boolean validators. `readEnv` without `env` is still refused. |
+| JSON Schema draft-07                               | Draft 2020-12, built from each validator's `describe()`.                                  |
+| `x-authup-env` annotation                          | `x-env` by default; `buildSchemaJSONSchema(schema, { title, envKey: 'x-authup-env' })` keeps the old key. |
+| `SCHEMA_SYMBOL = Symbol.for('authup.server-config-kit.schema')` | `Symbol.for('confinity.schema')`: declare every section with confinity's `defineSchema`. |
+| A plain `Error` for a resolve cycle, an unknown `get` path, a value that is neither entry nor schema, a JSON Schema location conflict | `OptionsError` (extends `ConfinityError`). |
+| `readEnvInt` throwing a plain `Error`              | envix's `InvalidValueError` naming the variable in `keys`, like the other strict readers.  |
+| `SchemaRequiredSource` = `{ env, file }`           | Also `overrides`.                                                                         |
+| Hand-written layering of the passes                | `defineConfig(...).load()` runs them all and throws one `ConfigError`; the passes are still exported. |
+
+New on top of the kit: `readEnvNumber`, `envFile` (`*_FILE` secrets), `groups`, `safeReadSchemaFromEnv` and `findSchemaRequiredMissing`. `assertSchemaRequired` still throws envix's `NotSetError`, and the readers still throw envix's `InvalidValueError`.

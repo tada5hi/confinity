@@ -1,8 +1,6 @@
-<!-- NOTE: Keep this file and all corresponding files in the .agents directory updated as the project evolves. When making architectural changes, adding new patterns, or discovering important conventions, update the relevant sections. -->
-
 # Confinity — Agent Guide
 
-Confinity is a small TypeScript library for loading configurations in the context of a multi-package application. An `FSStore` (the filesystem store) discovers config files across one or many directories, parses them (via [locter](https://github.com/tada5hi/locter)), and exposes their values through a dotted-path getter that deep-merges matches from every loaded file. `FSStore` extends `Store` (the pure query/merge engine), with the file-name convention factored out into a `NamingScheme`; a `Container` wraps a store as a read-only view to hand to consumers. It is published as an **ESM-only** package; v1.0.0 has shipped, and v2.0.0 (the `Store`/`FSStore` restructure, sync loading, and the hardening pass below) is queued in a release-please PR.
+Confinity is a small TypeScript library for declaring a typed configuration once and loading it from defaults, config files, environment variables and code overrides. Each key is an **entry** (a validup validator, a description, a default, an optional environment variable); `defineConfig` turns a schema of entries into a `Config` whose `load` / `loadSync` layer the sources, validate the merged document, resolve derived keys and throw every problem as one `ConfigError`. It is published as an **ESM-only** package.
 
 ## Quick Reference
 
@@ -15,56 +13,50 @@ npm run build          # tsdown → dist/index.mjs (+ .d.mts, sourcemap)
 npm run typecheck      # tsc --noEmit (tsdown does NOT gate on type errors)
 npm run test           # vitest (config at test/vitest.config.ts)
 npm run test:coverage  # vitest with v8 coverage (thresholds enforced)
-npm run lint           # eslint (flat config)  (lint:fix to autofix)
+npm run lint           # eslint (flat config, incl. agent-doc rules)  (lint:fix to autofix)
 ```
 
-- **Node.js (package runtime)**: `>=22` (see `engines`; CI runs on Node 24)
+- **Node.js (package runtime)**: `>=24` (see `engines`; CI runs on Node 24)
 - **Node.js (development tooling)**: `^24.11.0 || >=26.0.0`; `.nvmrc` selects Node 24.
 - **Package manager**: npm (`package-lock.json`)
-- **Build**: [tsdown](https://tsdown.dev) (rolldown-based) — emits ESM JS + `.d.mts` types in one step
+- **Build**: [tsdown](https://tsdown.dev) — emits ESM JS + `.d.mts` types in one step
 - **Language**: TypeScript 6, `strict` + `noUncheckedIndexedAccess` (from `@tada5hi/tsconfig`), `"type": "module"`
 
 ## Runtime Dependencies
 
-| Dependency  | Role                                                                              |
-|-------------|-----------------------------------------------------------------------------------|
-| `locter`    | File discovery (`locateMany`) and parsing (`read`) of config files                |
-| `pathtrace` | Dotted/wildcard path resolution (`expandPath`, `getPathInfo`)                      |
-| `smob`      | Object merging (`createMerger`) and `isObject` type guard                         |
+| Dependency | Role                                                                                  |
+|------------|---------------------------------------------------------------------------------------|
+| `validup`  | Validation: every entry's `validator` is a validup validator, mounted on a validup `Container`; `describe()` supplies JSON Schema; `isObject`/`isValidator` guards. |
+| `envix`    | Environment access (`Envix`, `envix`), the value converters behind the readers, and the `InvalidValueError` / `NotSetError` the readers and `assertSchemaRequired` throw. |
+| `locter`   | Parsing of config files (`read` / `readSync`, the default readers) and module detection (`isModuleRecord`). |
 
-> All three runtime deps are **ESM-only**, which is why Confinity itself ships ESM-only.
+`validup` is a regular dependency. zod is **not** a dependency: `zod` and `@validup/zod` are devDependencies used by the tests only, and no file in `src/` imports them.
 
 ## Public API
 
-The package exposes a single ESM entry point (`src/index.ts`) that re-exports from `errors/`, `module.ts`, `naming/`, `store/`, and `types.ts`:
+One entry point, `src/index.ts`, re-exporting `config/`, `entry/`, `errors/`, `json-schema/`, `schema/`, `source/` and `validation/`:
 
-- `Container` — a read-only view over a store (`get`/`getSync`/`has` only; no `load`/`loadFile`/`add`/`reset`)
-- `FSStore` / `Store` — the filesystem store (`load`/`loadSync`, `loadFile`/`loadFileSync`) and the pure query/merge engine (`add`, `getSync`, `has`, `elements`, `reset`); `FSStore extends Store`
-- `NamingScheme` — the prefix/suffix/extensions convention (`toPatterns`, `toName`)
-- `ConfinityError` + `OptionsError` / `ElementError` / `LoadError` — the error taxonomy
-- `DATA_EXTENSIONS` / `MODULE_EXTENSIONS` / `DEFAULT_EXTENSIONS` — the discovery sets, so a caller can opt out of executable formats
-- `INamingScheme`, `IStore` — the class-implemented contracts (`INamingScheme` injected via `FSStoreOptions.naming`)
-- `ReadableStore`, `Resolution`, `Element`, `MergeFn`, `Reader`, `ReaderSync`, `LoadErrorMode`, `StoreOptions`, `NamingOptions`, `FSStoreOptions` — supporting types
-
-> **Reads are async + sync, and both always work.** `get` is asynchronous and, on `FSStore`, lazily loads on the first call (memoized; a *failed* load is not memoized, so the next call retries); `getSync` is synchronous and reads what is currently loaded. On the in-memory `Store` there is nothing to await, so `get` is the resolved `getSync`. There is no "unsupported variant" and no throwing base — `IStore` promises only what every store delivers.
-
-> **Loads are async + sync too.** `FSStore` exposes `load`/`loadFile` (async) alongside their synchronous twins `loadSync`/`loadFileSync`; the sync twins parse through a separate `readSync` port (default locter `readSync`). Only the async `get` lazily loads — `getSync` stays a snapshot, so a fully-synchronous consumer calls `loadSync()` (or `loadFileSync()`) explicitly, then `getSync()`.
-
-> **Every loader returns the paths it loaded** (`string[]`), so "found nothing" is distinguishable from "loaded fine". Loading is idempotent — elements are keyed by source file, so a repeated load refreshes rather than duplicates; `reset()` starts over.
+- `defineConfig<T, D, E>(schema, options?)` / `Config` — the configuration: `load`, `loadSync`, `toJSONSchema`, `schema`
+- `defineSchema<T, D, E>(schema, { pathPrefix? })` — declares an object a (nested) schema; `SCHEMA_SYMBOL` is its marker
+- `ConfinityError` + `ConfigError` (carries `issues: ConfigIssue[]`) / `OptionsError` / `LoadError`
+- The env readers (`readEnvString`, `readEnvInt`, `readEnvNumber`, `readEnvBool`, `readEnvBoolStrict`, `readEnvArray`, `readEnvJSON`, `readEnvBoolOrString`, `readEnvRaw`) and the single-key functions (`readSchemaEntryFromEnv`, `resolveSchemaEnvReader`, `resolveSchemaEnvNames`, `assertSchemaEntryEnv`, `isSchemaEntry`, `isSchemaEntryInput`)
+- The whole-schema passes (`buildSchemaDefaults`, `readSchemaFromFileTree`, `findUnknownSchemaPaths`, `readSchemaFromEnv`, `safeReadSchemaFromEnv`, `mergeSchemaData`, `resolveSchemaData`, `mountSchema`, `findSchemaRequiredMissing`, `assertSchemaRequired`, `buildSchemaJSONSchema`) and schema guards (`isSchema`, `isSchemaInput`, `assertSchemaValue`)
+- Types: `Schema`, `SchemaEntry`, `SchemaInput`, `SchemaEntryInput`, `ConfigOptions`, `ConfigLoadOptions`, `ConfigLoadResult`, `Reader`, `ReaderSync`, `IConfig`, …
 
 ### Invariants worth not breaking
 
-- **No internal reference escapes the store.** `Store.merge` copies `primary` before handing it to `mergeFn`, so neither a caller mutating a result nor a custom merger writing into its arguments can corrupt loaded config or make repeated reads drift. The copy is prototype-aware (plain objects/arrays copied, exotics by reference) and cycle-safe.
-- **Key↔name matching requires a `.` boundary in both directions.** Element `server` answers `server.port` but not `serverless.port`; element `server.core` contributes to `get('server')` nested under `core`.
-- **Options are validated at construction**, not discovered at read time — `prefix`/`suffix` must be literal file-name segments, `extensions` must be non-empty.
-- **Prototype-reaching keys are stripped once, at the load boundary** (`toElement`), not in `merge` — so a subclass or custom merger cannot lose the guarantee.
+- **No config value in an error.** A message or error property may name an environment variable, a document path or a file path, never a value (it may be a secret). Validation issues therefore read only `is invalid (<code>).`; a reader error that is not envix's `InvalidValueError` is replaced by a generic message.
+- **Presence is judged on the sources, never the defaults.** `required` and `groups` look at what files, the environment and overrides supplied, so a default does not satisfy them.
+- **A schema is declared, not detected.** Only `defineSchema` (a non-enumerable `SCHEMA_SYMBOL` marker) makes an object a section; an object that is neither an entry nor a section throws `OptionsError`.
+- **Declaration errors throw at construction** (`OptionsError` in `defineConfig`); document errors are collected into one `ConfigError` at load.
+- **Prototype-reaching keys are stripped** from every file, env JSON value and override (`sanitize`), and the returned `data` is a copy (`copy`).
 
 ## Detailed Guides
 
-- **[Project Structure](.agents/structure.md)** — Directory layout, module responsibilities, dependencies, and package exports
-- **[Architecture](.agents/architecture.md)** — The load → store → merge → get pipeline, name resolution, and merge semantics
-- **[Testing](.agents/testing.md)** — Vitest + v8 coverage setup, fixture data, and thresholds
-- **[Conventions](.agents/conventions.md)** — tsdown build, ESLint flat config, commit convention, and the release-please pipeline
+- **[Project Structure](.agents/structure.md)** — Directory layout, module responsibilities and package exports
+- **[Architecture](.agents/architecture.md)** — The load pipeline, entries and sections, env reading, validation and errors
+- **[Testing](.agents/testing.md)** — Vitest + v8 coverage setup, fixtures and thresholds
+- **[Conventions](.agents/conventions.md)** — tsdown build, ESLint flat config, commit convention and the release-please pipeline
 
 ## Commits, Issues & Pull Requests
 
