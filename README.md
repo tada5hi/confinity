@@ -161,7 +161,7 @@ const result = config.loadSync({
 | `validator`   | validup `Validator` or `ValidatorFn`      | **Required.** Checks (and may transform) the merged value.                  |
 | `description` | `string`                                  | **Required.** Also emitted into the JSON Schema.                            |
 | `default`     | `T[K]` or `() => T[K]`                    | Required unless the key is listed in `D`. A function is called per load.    |
-| `path`        | `string`                                  | The absolute dotted location in a config file. Default: the key's own location (`db.host` for `host` in section `db`). |
+| `path`        | `string`                                  | The absolute dotted location in a config file. Default: the key's own location (`db.host` for `host` in section `db`); see [`pathPrefix`](#defineschema-and-pathprefix) for placing a section elsewhere, and for the rule the bare passes use. |
 | `env`         | `string`                                  | The environment variable the key is read from.                              |
 | `readEnv`     | `(raw, name) => unknown`                  | Parses the variable. Inferred from the validator when absent; needs `env`. |
 | `envFile`     | `boolean`                                 | Also read the value from the file `<env>_FILE` names. Needs `env`.         |
@@ -217,13 +217,13 @@ const config = defineConfig<AppConfig>({
 
 An object is an entry when it has a validup `validator` and a string `description`; every other plain object is a section. A key whose *value* is an object (a connection options object, say) is therefore declared as one entry with an object validator, and stays one. An object that spells only half an entry (a validator without a description, or the reverse) throws an `OptionsError` naming its location. An entry that spells its own `path` keeps it.
 
-A section object can be shared: `defineConfig` copies what it places, so the same object nested under `primary` and under `replica` reads `primary.*` and `replica.*`.
+A section object can be shared: `defineConfig` copies what it places and does not write into the objects it is given, so the same object nested under `primary` and under `replica` reads `primary.*` and `replica.*`.
 
 ### `defineSchema` and `pathPrefix`
 
 `defineSchema(schema, { pathPrefix })` declares a section explicitly. It is needed in two cases:
 
-- **To place a section elsewhere than under its key.** `pathPrefix` stamps `<prefix>.<key>` on every entry without a `path`, and `defineConfig` keeps it: `db: defineSchema({ host }, { pathPrefix: 'database' })` reads `database.host`.
+- **To place a section elsewhere than under its key.** `pathPrefix` stamps `<prefix>.<key>` on every entry without a `path`, writing the stamped entries back into the object it is given, and `defineConfig` keeps them: `db: defineSchema({ host }, { pathPrefix: 'database' })` reads `database.host`. A plain section nested inside a prefixed one is placed under the prefix too (`database.replica.host`).
 - **To call the lower-level passes yourself.** `defineConfig` derives a nested section's location from its key; the bare passes (see [Lower-Level Passes](#-lower-level-passes)) only walk sections declared with `defineSchema`, and read an entry without a `path` at its own key name.
 
 The declaration is a non-enumerable `SCHEMA_SYMBOL` marker, so a spread (`{ ...db }`) copies no declaration.
@@ -379,7 +379,7 @@ The result is a JSON Schema **draft 2020-12** document shaped like the config fi
 
 `source` is an envix `Envix` (default: the process environment).
 
-Every pass walks a schema declared with `defineSchema`, so a hand-built selection of entries is declared too before it is passed in (a spread copies no declaration). Keep the shared entries in constants and declare each selection:
+The root handed to a pass may be a plain object; only a section nested in it has to be declared with `defineSchema` (a spread copies no declaration), and an entry without a `path` is read at its own key name. Keep shared entries in constants and compose a selection from them:
 
 ```typescript
 import { createValidator } from '@validup/zod';
@@ -393,10 +393,20 @@ const port = {
     env: 'PORT',
 };
 
-const selection = defineSchema<{ port: number }>({ port });
+const host = {
+    validator: createValidator(z.string()),
+    description: 'The database host.',
+    default: 'localhost',
+    env: 'DB_HOST',
+};
 
-const defaults = buildSchemaDefaults(selection);   // { port: 3000 }
-const env = readSchemaFromEnv(selection);          // { port: 81 } when PORT=81
+const selection = {
+    port,                                                    // the root may be plain
+    db: defineSchema<{ host: string }>({ host }, { pathPrefix: 'db' }), // a nested section is declared
+};
+
+const defaults = buildSchemaDefaults(selection);   // { port: 3000, db: { host: 'localhost' } }
+const env = readSchemaFromEnv(selection);          // { port: 81, db: {} } when only PORT=81
 ```
 
 ## 🧪 Validators: zod and Hand-Written
