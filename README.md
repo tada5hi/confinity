@@ -154,7 +154,7 @@ const result = config.loadSync({
 
 ## 🧾 Declaring Keys
 
-`defineConfig<T, D, E>(schema, options?)` takes one entry per key of `T`. The type is the completeness check: a key of `T` without an entry fails the build. `D` lists the keys that carry no `default` (they are derived by `resolve`, or left unset until a source supplies them); `E` optionally narrows the environment variable names.
+`defineConfig<T, D, E>(schema, options?)` takes one entry per key of `T`. The type is the completeness check: a key of `T` without an entry fails the build. `D` lists the root keys that carry no `default` (they are derived by `resolve`, or left unset until a source supplies them); `E` optionally narrows the environment variable names. `D` applies to root keys only: a key in a nested section always declares a `default`, see [Nested Sections](#-nested-sections).
 
 | Field         | Type                                      | Description                                                                 |
 |---------------|-------------------------------------------|-----------------------------------------------------------------------------|
@@ -215,6 +215,29 @@ const config = defineConfig<AppConfig>({
 });
 ```
 
+A key in a nested section always declares a `default`, since `D` names root keys only. One without a usable default is typed to admit `undefined` and declares `default: undefined`, plus `required: true` if a source must supply it:
+
+```typescript
+type Db = { host: string, password: string | undefined };
+
+const config = defineConfig<{ db: Db }>({
+    db: {
+        host: {
+            validator: createValidator(z.string()),
+            description: 'The database host.',
+            default: 'localhost',
+        },
+        password: {
+            validator: createValidator(z.string().optional()),
+            description: 'The database password.',
+            default: undefined,
+            env: 'DB_PASSWORD',
+            required: true,
+        },
+    },
+});
+```
+
 An object is an entry when it has a validup `validator` and a string `description`; every other plain object is a section. A key whose *value* is an object (a connection options object, say) is therefore declared as one entry with an object validator, and stays one. An object that spells only half an entry (a validator without a description, or the reverse) throws an `OptionsError` naming its location. An entry that spells its own `path` keeps it.
 
 A section object can be shared: `defineConfig` copies what it places and does not write into the objects it is given, so the same object nested under `primary` and under `replica` reads `primary.*` and `replica.*`.
@@ -223,7 +246,7 @@ A section object can be shared: `defineConfig` copies what it places and does no
 
 `defineSchema(schema, { pathPrefix })` declares a section explicitly. It is needed in two cases:
 
-- **To place a section elsewhere than under its key.** `pathPrefix` stamps `<prefix>.<key>` on every entry without a `path`, writing the stamped entries back into the object it is given, and `defineConfig` keeps them: `db: defineSchema({ host }, { pathPrefix: 'database' })` reads `database.host`. A plain section nested inside a prefixed one is placed under the prefix too (`database.replica.host`).
+- **To place a section elsewhere than under its key.** `pathPrefix` stamps `<prefix>.<key>` on every entry without a `path`, writing the stamped entries back into the object it is given, and `defineConfig` keeps them: `db: defineSchema({ host }, { pathPrefix: 'database' })` reads `database.host`. A plain section nested inside a prefixed one is placed under the prefix too (`database.replica.host`). Declaring the same object again with a different `pathPrefix` changes nothing: the first prefix stays.
 - **To call the lower-level passes yourself.** `defineConfig` derives a nested section's location from its key; the bare passes (see [Lower-Level Passes](#-lower-level-passes)) only walk sections declared with `defineSchema`, and read an entry without a `path` at its own key name.
 
 The declaration is a non-enumerable `SCHEMA_SYMBOL` marker, so a spread (`{ ...db }`) copies no declaration.
@@ -241,7 +264,7 @@ The merge follows the schema: it recurses into declared sections, and every othe
 
 ## 📄 Config Files
 
-Files are parsed by [locter](https://github.com/tada5hi/locter): `.json`, `.yml`/`.yaml`, `.conf`, and modules (`.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, …), whose default export is used. A file that does not exist is skipped (and missing from `files`); a document that is not an object is skipped; a file that exists but cannot be parsed throws a `LoadError` naming it, with the parser's error as `cause`. Keys named `__proto__`, `constructor` or `prototype` are dropped from every file, JSON variable and override.
+Files are parsed by [locter](https://github.com/tada5hi/locter): `.json`, `.yml`/`.yaml`, `.conf`, and modules (`.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, …), whose default export is used. A file that does not exist is skipped (and missing from `files`); a document that is not an object is skipped; a file that exists but cannot be parsed throws a `LoadError` naming it, with the reader's original error as `cause`. That `cause` is not confinity's own text: a parser may quote the offending line of the file, so do not log the cause chain of a `LoadError` for a file that can hold secrets. Keys named `__proto__`, `constructor` or `prototype` are dropped from every file, JSON variable and override.
 
 A file is read at each key's `path`; `unknownKeys` lists everything else it holds, walking no deeper than the schema does. A key starting with `x-` is never reported, so a file can carry extension keys for other tools.
 
@@ -283,6 +306,8 @@ Anything else (a bare validator function, no `type`, a list of types, an object 
 
 Every reader skips an empty value, so the key keeps what a lower source gave it; all but `readEnvString` and `readEnvBoolOrString` skip a whitespace-only one too. With `blank: 'reject'`, a set but blank (empty or whitespace-only) variable is reported instead, before its reader runs. A reader's message names the variable and never the value.
 
+A custom `readEnv` reports a bad value by throwing envix's `InvalidValueError` (`import { InvalidValueError } from 'envix'`), with a message that names the variable but not the value; `ConfigError` repeats that message. Any other error a reader throws shows up as `The environment variable <NAME> could not be read.`, since its message might quote the value. A `ConfinityError` thrown by a reader is not collected; it propagates.
+
 ## 🔐 Secrets from `*_FILE`
 
 An entry with `envFile: true` also answers to `<env>_FILE`. Set and not blank, it names a file (relative to `cwd`) whose content is the raw value; one trailing line break is removed, and the content is parsed by the entry's reader like the variable itself:
@@ -310,6 +335,8 @@ Declaration order does not matter, a cycle throws an `OptionsError` naming the c
 
 `resolve` runs last, once the document has passed validation and the required and group checks. An error a resolver throws is therefore not collected into a `ConfigError`: it propagates from `load` unchanged.
 
+`resolve` and `required.when` must be pure: a resolver can run more than once per load (once when a `when` reads its key, again in the final resolve).
+
 ## ❗ Required Keys
 
 `required: true` demands that a file, the environment or an override supply the key; `required: { when }` demands it when `when` answers `true` (it reads the document through the same `get`). Required keys and groups are checked on the merged document before the final resolve produces the result. A **default never counts**: the check looks at what the sources supplied, not at the merged value, so a key that is required in production can still carry a development default.
@@ -326,13 +353,13 @@ The keys of a group are set all together or not at all, judged on what the sourc
 
 ## 🚨 Errors
 
-Everything confinity throws extends `ConfinityError`.
+Every error confinity raises itself extends `ConfinityError`. Errors from its dependencies pass through as they are: `loadSync` throws validup's `RunSyncViolationError` for an async validator, and the env readers and the bare passes (`readSchemaFromEnv`, `assertSchemaRequired`, …) throw envix's `InvalidValueError` / `NotSetError`; `load` folds the latter into its `ConfigError`.
 
 | Error          | Thrown when                                                                          |
 |----------------|--------------------------------------------------------------------------------------|
 | `ConfigError`  | `load`/`loadSync` refused the configuration. Carries every problem in `issues`.     |
 | `OptionsError` | A declaration cannot work (thrown by `defineConfig`, see [Declaring Keys](#-declaring-keys)); or, when that pass runs, a `resolve` cycle, a `get` of an undeclared path, or a JSON Schema conflict. |
-| `LoadError`    | A config file exists but could not be read or parsed. Carries `path` and `cause`.    |
+| `LoadError`    | A config file exists but could not be read or parsed. Carries `path` and, as `cause`, the reader's original error (which may quote the file). |
 
 A `ConfigError` lists every issue of one load, so a deployment is fixed in one pass:
 

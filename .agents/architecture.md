@@ -20,7 +20,7 @@ Every pass is also an exported function over a `SchemaInput`, so a caller can la
 
 An **entry** is an object with a `validator` (a validup `Validator` descriptor, i.e. `{ run, describe? }` checked by `isValidator`, or a bare `ValidatorFn`) and a string `description`. Optional fields: `default` (value or function), `path`, `env`, `readEnv`, `envFile`, `blank`, `resolve`, `required`.
 
-- **Typing.** `Schema<T, D, E>` maps every key of `T` (`-?`, so optional keys too) to an entry or, for a plain-object value, a nested `Schema`. `default` is required unless the key is in `D`. The validator is bound to `T[K]`. `readEnv` without `env` is a type error; `env` without `readEnv` is fine (the reader is inferred). `SchemaInput` / `SchemaEntryInput` are the loose shapes every pass accepts.
+- **Typing.** `Schema<T, D, E>` maps every key of `T` (`-?`, so optional keys too) to an entry or, for a plain-object value, a nested `Schema`. `default` is required unless the key is in `D`, which names root keys only (a nested key declares `default: undefined` with a type admitting `undefined`). The validator is bound to `T[K]`. `readEnv` without `env` is a type error; `env` without `readEnv` is fine (the reader is inferred). `SchemaInput` / `SchemaEntryInput` are the loose shapes every pass accepts.
 - **Sections for the passes are declared.** `defineSchema` defines a non-enumerable, configurable `SCHEMA_SYMBOL` (`Symbol.for('confinity.schema')`) property; `isSchemaInput` checks only that. A spread drops it. A value that is neither entry nor declared section throws `OptionsError` via `assertSchemaValue` in every pass.
 - **Paths.** Each entry is read from its absolute dotted `path` in a file; in the bare passes an entry without one is read at its own key name. `pathPrefix` fills in `<prefix>.<key>` for entries that spell none (cloning them, written back into the given object) and records the prefix under `SCHEMA_PREFIX_SYMBOL`. Every pass addresses files by path and values by the config's own key shape.
 - **`prepareSchema` (`src/config/prepare.ts`, internal).** Recursively copies the schema given to `Config`: an entry stays an entry; any other plain object becomes a declared section; an entry without a `path` nested at `a.b` gets `path: 'a.b.<key>'` (root entries and entries with a `path`, including `pathPrefix`-stamped ones, are kept); a section carrying a recorded prefix is the location of what it nests, so a plain section inside it reads from `<prefix>.<key>`. Nothing the caller passed is written into, so one section object can sit at several locations. An object with a validator but no description (or a description but no validup validator) throws `OptionsError` naming the location; any other non-object, non-entry value throws its own `OptionsError` naming the location. `Config.schema` is the prepared copy.
@@ -56,7 +56,7 @@ Schema-aware, lowest precedence first: recurse where the schema declares a secti
 
 ### `resolve` (`source/getter.ts`, `source/resolve.ts`)
 
-`createSchemaPathGetter` indexes every entry by absolute path over a copy of the data; `get(path)` runs that entry's `resolve({ value, get })` once (memoized) and writes the result back. Declaration order does not matter; a cycle or an undeclared path throws `OptionsError`. `get` addresses entries, not sections.
+`createSchemaPathGetter` indexes every entry by absolute path over a copy of the data; `get(path)` runs that entry's `resolve({ value, get })` once (memoized) and writes the result back. Declaration order does not matter; a cycle or an undeclared path throws `OptionsError`. A resolver can run more than once per load (for a `when` and again in the final resolve), so `resolve` and `when` must be pure. `get` addresses entries, not sections.
 
 ## JSON Schema (`buildSchemaJSONSchema`, `Config.toJSONSchema`)
 
@@ -64,13 +64,13 @@ Draft 2020-12, shaped like the file: each entry's property sits at its path with
 
 ## Errors
 
-Everything thrown by confinity extends `ConfinityError`:
+Every error confinity raises itself extends `ConfinityError`:
 
 - `OptionsError` — a declaration that cannot work: bad entry/section value, env without reader, envFile without env, bad group, JSON Schema conflict, `resolve` cycle or unknown path.
-- `LoadError` — a config file exists but cannot be read or parsed; `path` + `cause`.
+- `LoadError` — a config file exists but cannot be read or parsed; `path` + `cause` (the reader's original error, which may quote the file).
 - `ConfigError` — the document was refused; `issues: ConfigIssue[]` (`{ path, env?, code, message }`), message lists `- ENV / "path": message` per issue.
 
-envix's `InvalidValueError` / `NotSetError` surface from the standalone passes (`readSchemaFromEnv`, `assertSchemaRequired`); `Config` folds them into `ConfigError`.
+validup's `RunSyncViolationError` surfaces from `loadSync` over an async validator. envix's `InvalidValueError` / `NotSetError` surface from the readers and standalone passes (`readSchemaFromEnv`, `assertSchemaRequired`); `Config` folds them into `ConfigError`.
 
 ## Design Decisions
 

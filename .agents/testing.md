@@ -19,7 +19,7 @@ npm run test -- test/unit/config.spec.ts
 npm run test -- -t "groups"
 ```
 
-Both scripts pass `--run`, so Vitest executes once and exits. `tsconfig.json` includes `src/` only, so `npm run typecheck` does not check the specs; keep them type-correct anyway.
+Both scripts pass `--run`, so Vitest executes once and exits. `tsconfig.json` includes `src/` and `test/`, so `npm run typecheck` checks the specs too.
 
 ## Test Layers
 
@@ -28,6 +28,7 @@ Both scripts pass `--run`, so Vitest executes once and exits. `tsconfig.json` in
 | `test/unit/config.spec.ts`  | `defineConfig` / `Config` end to end: precedence, files, the combined `ConfigError`, `required`, groups, `*_FILE`, construction errors, result isolation, async validators. |
 | `test/unit/schema.spec.ts`  | The single passes and entry helpers: file tree, env reads and readers, defaults, merge, mounting, unknown paths, reader inference, JSON Schema export. |
 | `test/unit/required.spec.ts`| `assertSchemaRequired` over hand-layered passes, and `blank: 'reject'`.                        |
+| `test/unit/types.spec.ts`   | Declaration types: `@ts-expect-error` cases enforced by `npm run typecheck`, plus declarations that must compile. |
 
 `config.spec.ts` pins every load behaviour for both twins through its `loadBoth` / `failBoth` helpers, which run `loadSync` and `load` and assert they agree. Use them for any new `Config` behaviour.
 

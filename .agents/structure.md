@@ -45,7 +45,7 @@ confinity/
 │   └── data/config/        # fixture config files and secret files
 ├── MIGRATION.md            # v2 → v3 guide
 ├── tsdown.config.ts        # Build config (ESM + .d.mts, sourcemaps)
-├── tsconfig.json           # Typecheck config (noEmit; src only)
+├── tsconfig.json           # Typecheck config (noEmit; src and test)
 ├── eslint.config.js        # ESLint flat config (@tada5hi/eslint-config)
 ├── commitlint.config.mjs
 ├── release-please-config.json / .release-please-manifest.json
