@@ -1392,6 +1392,90 @@ describe('default isolation', () => {
     });
 });
 
+describe('keys named like inherited members', () => {
+    type Inherited = {
+        toString: string, 
+        hasOwnProperty: string, 
+        section: { valueOf: string } 
+    };
+
+    const entry = (defaultValue: string | undefined, extra: Record<string, unknown> = {}) => ({
+        validator: createValidator(z.string()),
+        description: 'A string.',
+        default: defaultValue as string,
+        ...extra,
+    });
+
+    const createInherited = (options: ConfigOptions = {}) => defineConfig<Inherited>({
+        toString: entry('configured', { env: 'TO_STRING' }),
+        hasOwnProperty: entry('own'),
+        section: { valueOf: entry('nested', { env: 'VALUE_OF' }) },
+    }, { cwd: DATA, ...options });
+
+    it('should keep the default when nothing supplies the key', async () => {
+        const result = await loadBoth(createInherited() as unknown as Config<App>, { env: {} });
+
+        expect(result.data).toEqual({
+            toString: 'configured', 
+            hasOwnProperty: 'own', 
+            section: { valueOf: 'nested' }, 
+        });
+    });
+
+    it('should read the key from env, a file and overrides', async () => {
+        const env = await loadBoth(createInherited() as unknown as Config<App>, { env: { TO_STRING: 'from-env', VALUE_OF: 'from-env' } });
+
+        expect(env.data).toMatchObject({ toString: 'from-env', section: { valueOf: 'from-env' } });
+
+        const file = await loadBoth(createInherited({ files: 'inherited.json' }) as unknown as Config<App>, {
+            env: {},
+            overrides: { hasOwnProperty: 'override' } as unknown as ConfigLoadOptions<App>['overrides'],
+        });
+
+        expect(file.data).toEqual({
+            toString: 'from-file', 
+            hasOwnProperty: 'override', 
+            section: { valueOf: 'from-file' }, 
+        });
+    });
+
+    it('should not take an inherited member for a supplied required key', async () => {
+        const config = defineConfig<{ toString: string, section: { valueOf: string } }>({
+            toString: entry(undefined, {
+                default: '', 
+                required: true, 
+                env: 'TO_STRING', 
+            }),
+            section: { valueOf: entry('', { required: true }) },
+        }, { groups: [['toString', 'section.valueOf']] });
+
+        const error = await failBoth(config, { env: {} });
+
+        expect(error.issues.map((issue) => [issue.path, issue.code])).toEqual([
+            ['toString', 'required'],
+            ['section.valueOf', 'required'],
+        ]);
+    });
+
+    it('should resolve a key named like an inherited member from its own value', () => {
+        const config = defineConfig<{ toString: string, label: string }, 'toString'>({
+            toString: {
+                validator: createValidator(z.string()),
+                description: 'A string.',
+                resolve: ({ value }) => (typeof value === 'string' ? value : 'resolved'),
+            },
+            label: {
+                validator: createValidator(z.string()),
+                description: 'A string.',
+                default: 'x',
+                resolve: ({ get }) => `label:${String(get('toString'))}`,
+            },
+        });
+
+        expect(config.loadSync({ env: {} }).data).toEqual({ toString: 'resolved', label: 'label:resolved' });
+    });
+});
+
 describe('result isolation', () => {
     it('should return pristine values after a result was mutated', async () => {
         const overrides = { tags: { tier: 'gold' } };

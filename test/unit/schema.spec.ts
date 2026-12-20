@@ -348,6 +348,38 @@ describe('mergeSchemaData', () => {
         });
     });
 
+    it('should read only own keys of a source', () => {
+        const schema = defineSchema<{
+            toString: string, 
+            hasOwnProperty: string, 
+            section: { valueOf: string } 
+        }>({
+            toString: {
+                validator: createValidator(z.string()), 
+                description: '', 
+                default: 'configured', 
+            },
+            hasOwnProperty: {
+                validator: createValidator(z.string()), 
+                description: '', 
+                default: 'own', 
+            },
+            section: defineSchema<{ valueOf: string }>({
+                valueOf: {
+                    validator: createValidator(z.string()), 
+                    description: '', 
+                    default: 'nested', 
+                }, 
+            }),
+        });
+
+        expect(mergeSchemaData(schema, buildSchemaDefaults(schema), {}, {})).toEqual({
+            toString: 'configured',
+            hasOwnProperty: 'own',
+            section: { valueOf: 'nested' },
+        });
+    });
+
     it('should treat a non-object section value as absent', () => {
         const defaults = buildSchemaDefaults(SCHEMA);
 

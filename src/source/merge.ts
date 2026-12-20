@@ -11,6 +11,15 @@ import { assertSchemaValue, isSchemaInput } from '../schema/check';
 import type { SchemaInput } from '../schema/types';
 
 /**
+ * Own properties only: every source is a plain object, so a key named like
+ * an inherited member (`toString`, `hasOwnProperty`) must not read the
+ * member off its prototype.
+ */
+function readOwn(source: unknown, name: string) : unknown {
+    return isObject(source) && Object.hasOwn(source, name) ? source[name] : undefined;
+}
+
+/**
  * Layer the passes over a schema onto one another, lowest precedence
  * first: defaults, then the configuration file, then the environment.
  *
@@ -38,7 +47,7 @@ export function mergeSchemaData<T>(
 
         if (isSchemaInput(entry)) {
             const sections = sources
-                .map((source) => (source as Record<string, unknown>)[name])
+                .map((source) => readOwn(source, name))
                 .filter((value) : value is Partial<T[keyof T]> => isObject(value));
 
             output[name] = mergeSchemaData<any>(entry, ...sections);
@@ -51,7 +60,7 @@ export function mergeSchemaData<T>(
         }
 
         for (let i = sources.length - 1; i >= 0; i--) {
-            const value = (sources[i] as Record<string, unknown>)[name];
+            const value = readOwn(sources[i], name);
 
             if (typeof value !== 'undefined') {
                 output[name] = value;

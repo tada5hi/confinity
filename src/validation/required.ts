@@ -17,7 +17,7 @@ import type {
 } from '../schema/types';
 
 function readSection(value: unknown, key: string) : Record<string, unknown> | undefined {
-    if (typeof value !== 'object' || value === null) {
+    if (typeof value !== 'object' || value === null || !Object.hasOwn(value, key)) {
         return undefined;
     }
 
@@ -63,7 +63,10 @@ function collectMissing<T>(
         }
 
         const supplied = [source.env, source.file, source.overrides].some(
-            (data) => typeof (data as Record<string, unknown> | undefined)?.[name] !== 'undefined',
+            (data) => typeof data === 'object' &&
+                data !== null &&
+                Object.hasOwn(data, name) &&
+                typeof (data as Record<string, unknown>)[name] !== 'undefined',
         );
 
         if (!supplied) {

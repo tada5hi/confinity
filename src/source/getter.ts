@@ -29,6 +29,14 @@ type Slot = {
 };
 
 /**
+ * A slot's own value: a key named like an inherited member (`toString`)
+ * must not read that member when no source set the key.
+ */
+function readSlot(slot: Slot) : unknown {
+    return Object.hasOwn(slot.container, slot.key) ? slot.container[slot.key] : undefined;
+}
+
+/**
  * Every entry of a schema, indexed by the absolute document path it reads
  * from, paired with the place in the VALUE its result belongs.
  *
@@ -60,7 +68,7 @@ function indexByPath<T>(
 
         if (isSchemaInput(entry)) {
             // copied, so resolving never writes into the caller's section objects
-            const nested = { ...(data[name] as Record<string, unknown> | undefined) };
+            const nested = { ...(Object.hasOwn(data, name) ? data[name] as Record<string, unknown> | undefined : undefined) };
 
             data[name] = nested;
 
@@ -102,7 +110,7 @@ export function createSchemaPathGetter<T>(
         }
 
         if (resolved.has(path)) {
-            return slot.container[slot.key];
+            return readSlot(slot);
         }
 
         if (visiting.includes(path)) {
@@ -116,7 +124,7 @@ export function createSchemaPathGetter<T>(
         try {
             if (slot.entry.resolve) {
                 slot.container[slot.key] = slot.entry.resolve({
-                    value: slot.container[slot.key],
+                    value: readSlot(slot),
                     get,
                 });
             }
@@ -126,7 +134,7 @@ export function createSchemaPathGetter<T>(
             visiting.pop();
         }
 
-        return slot.container[slot.key];
+        return readSlot(slot);
     };
 
     return {
