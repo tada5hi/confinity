@@ -104,6 +104,31 @@ function collectKeys<T>(
     return output;
 }
 
+/**
+ * A file that does not exist (or whose parent is not a directory) is
+ * skipped; any other failure to reach it, a directory the process cannot
+ * traverse for one, is an error naming the file rather than a silent skip.
+ */
+function toMissing(file: string, error: unknown) : false {
+    const code = isObject(error) ? error.code : undefined;
+
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+        return false;
+    }
+
+    throw new LoadError(file, { cause: error });
+}
+
+function existsSync(file: string) : boolean {
+    try {
+        fs.accessSync(file);
+
+        return true;
+    } catch (error) {
+        return toMissing(file, error);
+    }
+}
+
 function isThenable(value: unknown) : value is PromiseLike<unknown> {
     return (typeof value === 'object' || typeof value === 'function') &&
         value !== null &&
@@ -278,7 +303,7 @@ export class Config<T> implements IConfig<T> {
         const documents : ConfigDocument[] = [];
 
         for (const file of this.files) {
-            const exists = await fs.promises.access(file).then(() => true, () => false);
+            const exists = await fs.promises.access(file).then(() => true, (error: unknown) => toMissing(file, error));
 
             if (exists) {
                 this.addDocument(documents, file, await this.readFile(file, this.read));
@@ -294,7 +319,7 @@ export class Config<T> implements IConfig<T> {
         const documents : ConfigDocument[] = [];
 
         for (const file of this.files) {
-            if (fs.existsSync(file)) {
+            if (existsSync(file)) {
                 this.addDocument(documents, file, this.readFile(file, this.readSync, true));
             }
         }

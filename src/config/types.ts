@@ -31,7 +31,8 @@ export type ConfigOptions = {
     cwd?: string,
     /**
      * The config files, lowest precedence first. One that does not exist is
-     * skipped.
+     * skipped; one that exists but cannot be accessed or read throws a
+     * `LoadError`.
      *
      * default: none
      */

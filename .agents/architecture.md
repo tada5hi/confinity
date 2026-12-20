@@ -29,7 +29,7 @@ An **entry** is an object with a `validator` (a validup `Validator` descriptor, 
 
 ### Files (`Config.load` → `readFile` → `addDocument`, then `readSchemaFromFileTree`)
 
-- `options.files` are resolved against `cwd`, deduplicated, kept in order. A file that does not exist is skipped (`fs.promises.access` / `fs.existsSync`) and is absent from `result.files`.
+- `options.files` are resolved against `cwd`, deduplicated, kept in order. A file that does not exist (`ENOENT`, or `ENOTDIR` for a parent that is a file) is skipped and absent from `result.files`; any other `fs.promises.access` / `fs.accessSync` failure (e.g. `EACCES`) throws `LoadError` with the fs error as `cause`.
 - The reader (`read` / `readSync`, default locter's) runs through `readFile`, which wraps a throw or a rejection in `LoadError(path, { cause })`.
 - `addDocument` unwraps a module's `default` export when the value is a locter module record or a module namespace object (never because a `default` key exists), skips anything that is not an object, and `sanitize`s it.
 - `readSchemaFromFileTree` reads each entry at its path (own properties only); a section the document does not spell stays absent. `findUnknownSchemaPaths` lists document paths no entry claims, walking no deeper than the schema and ignoring `x-` keys.
@@ -67,7 +67,7 @@ Draft 2020-12, shaped like the file: each entry's property sits at its path with
 Every error confinity raises itself extends `ConfinityError`:
 
 - `OptionsError` — a declaration that cannot work: bad entry/section value, env without reader, envFile without env, bad group, JSON Schema conflict, `resolve` cycle or unknown path.
-- `LoadError` — a config file exists but cannot be read or parsed; `path` + `cause` (the reader's original error, which may quote the file).
+- `LoadError` — a config file exists but cannot be accessed, read or parsed; `path` + `cause` (the fs or reader error, which may quote the file).
 - `ConfigError` — the document was refused; `issues: ConfigIssue[]` (`{ path, env?, code, message }`), message lists `- ENV / "path": message` per issue.
 
 validup's `RunSyncViolationError` surfaces from `loadSync` over an async validator. envix's `InvalidValueError` / `NotSetError` surface from the readers and standalone passes (`readSchemaFromEnv`, `assertSchemaRequired`); `Config` folds them into `ConfigError`.

@@ -103,6 +103,6 @@ Behaviours to check when moving from hand-written kit layering to `load()`:
 - **Required keys are checked before the final resolve.** Where a required key is missing and a resolver would also throw, `load` reports the missing key in its `ConfigError`.
 - **An override counts as supplied** for `required` and groups whenever its value is not `undefined`, `null` and `''` included, as a file or environment value always did.
 - **No `safeParse` on an entry.** `entry.type.safeParse(value)` has no counterpart on a validup validator: mount `entry.validator` on a validup `Container` and call `safeRunSync` (or `mountSchema` for a whole schema).
-- **A named config file that does not exist is skipped.** v2's `loadFile` threw for one. A caller with an explicit `--config` path checks that the path is in the returned `files`.
+- **A named config file that does not exist is skipped.** v2's `loadFile` threw for one. A file that exists but cannot be accessed or read still throws a `LoadError`. A caller with an explicit `--config` path checks that the path is in the returned `files`.
 
 New on top of the kit: `readEnvNumber`, `envFile` (`*_FILE` secrets), `groups`, `safeReadSchemaFromEnv` and `findSchemaRequiredMissing`. `assertSchemaRequired` still throws envix's `NotSetError`, and the readers still throw envix's `InvalidValueError`.

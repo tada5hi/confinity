@@ -264,7 +264,7 @@ The merge follows the schema: it recurses into declared sections, and every othe
 
 ## 📄 Config Files
 
-Files are parsed by [locter](https://github.com/tada5hi/locter): `.json`, `.yml`/`.yaml`, `.conf`, and modules (`.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, …), whose default export is used. A file that does not exist is skipped (and missing from `files`); a document that is not an object is skipped; a file that exists but cannot be parsed throws a `LoadError` naming it, with the reader's original error as `cause`. That `cause` is not confinity's own text: a parser may quote the offending line of the file, so do not log the cause chain of a `LoadError` for a file that can hold secrets. Keys named `__proto__`, `constructor` or `prototype` are dropped from every file, JSON variable and override.
+Files are parsed by [locter](https://github.com/tada5hi/locter): `.json`, `.yml`/`.yaml`, `.conf`, and modules (`.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, …), whose default export is used. A file that does not exist is skipped (and missing from `files`); a document that is not an object is skipped; a file that exists but cannot be accessed, read or parsed throws a `LoadError` naming it, with the original error (the file system's or the reader's) as `cause`. That `cause` is not confinity's own text: a parser may quote the offending line of the file, so do not log the cause chain of a `LoadError` for a file that can hold secrets. Keys named `__proto__`, `constructor` or `prototype` are dropped from every file, JSON variable and override.
 
 A file is read at each key's `path`; `unknownKeys` lists everything else it holds, walking no deeper than the schema does. A key starting with `x-` is never reported, so a file can carry extension keys for other tools.
 
@@ -359,7 +359,7 @@ Every error confinity raises itself extends `ConfinityError`. Errors from its de
 |----------------|--------------------------------------------------------------------------------------|
 | `ConfigError`  | `load`/`loadSync` refused the configuration. Carries every problem in `issues`.     |
 | `OptionsError` | A declaration cannot work (thrown by `defineConfig`, see [Declaring Keys](#-declaring-keys)); or, when that pass runs, a `resolve` cycle, a `get` of an undeclared path, or a JSON Schema conflict. |
-| `LoadError`    | A config file exists but could not be read or parsed. Carries `path` and, as `cause`, the reader's original error (which may quote the file). |
+| `LoadError`    | A config file exists but could not be accessed, read or parsed. Carries `path` and, as `cause`, the reader's original error (which may quote the file). |
 
 A `ConfigError` lists every issue of one load, so a deployment is fixed in one pass:
 

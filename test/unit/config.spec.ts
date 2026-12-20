@@ -7,6 +7,8 @@
 
 import { Envix, InvalidValueError } from 'envix';
 import fs from 'node:fs';
+import os from 'node:os';
+import process from 'node:process';
 import path from 'node:path';
 import {
     describe,
@@ -195,7 +197,7 @@ describe('defineConfig', () => {
 
     it('should not touch the filesystem without files', async () => {
         const access = vi.spyOn(fs.promises, 'access');
-        const exists = vi.spyOn(fs, 'existsSync');
+        const exists = vi.spyOn(fs, 'accessSync');
         const readFile = vi.spyOn(fs, 'readFileSync');
 
         try {
@@ -1389,6 +1391,57 @@ describe('default isolation', () => {
         expect(config.loadSync({ env: {} }).data.tags).toEqual({ tier: 'free', mutated: 'yes' });
         expect((config.schema.tags as { default: unknown }).default).toEqual({ tier: 'free' });
         expect(config.loadSync({ env: {} }).data.tags).toEqual({ tier: 'free', mutated: 'yes' });
+    });
+});
+
+describe('a config file that cannot be accessed', () => {
+    const unsupported = process.platform === 'win32' || (typeof process.getuid === 'function' && process.getuid() === 0);
+
+    it.skipIf(unsupported)('should throw a LoadError rather than skip it', async () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'confinity-'));
+        const locked = path.join(root, 'locked');
+        const file = path.join(locked, 'app.json');
+
+        fs.mkdirSync(locked);
+        fs.writeFileSync(file, '{ "name": "hidden" }');
+        fs.chmodSync(locked, 0o000);
+
+        try {
+            const config = defineConfig<{ name: string }>({
+                name: {
+                    validator: createValidator(z.string()),
+                    description: 'A name.',
+                    default: '',
+                },
+            }, { files: file });
+
+            const sync = catchSync(() => config.loadSync({ env: {} }));
+            const async = await config.load({ env: {} }).catch((error: unknown) => error);
+
+            for (const error of [sync, async]) {
+                expect(error).toBeInstanceOf(LoadError);
+                expect((error as LoadError).path).toEqual(file);
+                expect(((error as LoadError).cause as NodeJS.ErrnoException).code).toEqual('EACCES');
+            }
+        } finally {
+            fs.chmodSync(locked, 0o700);
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it('should skip a file under a parent that is a file', async () => {
+        const config = defineConfig<{ name: string }>({
+            name: {
+                validator: createValidator(z.string()),
+                description: 'A name.',
+                default: 'default',
+            },
+        }, { cwd: DATA, files: ['secret.txt/app.json', 'missing.json'] });
+
+        const result = await loadBoth(config as unknown as Config<App>, { env: {} });
+
+        expect(result.files).toEqual([]);
+        expect(result.data).toEqual({ name: 'default' });
     });
 });
 
