@@ -140,7 +140,7 @@ data.port; // → number, from PORT, else app.local.yml, else app.yml, else 3000
 | Field         | Meaning                                                                    |
 |---------------|----------------------------------------------------------------------------|
 | `data`        | The validated, typed configuration (`T`). Its plain objects and arrays are copies, shared with no default or override; other objects (a `Date`, a class instance) are passed as they are. |
-| `files`       | The absolute paths of the files that contributed, in order. A file that does not exist is skipped and absent here. |
+| `files`       | The absolute paths of the files that contributed, in order. A file that does not exist is skipped and absent here, unless it was named as required. |
 | `unknownKeys` | Document paths the files hold that no key claims, each once, e.g. a key at a retired location. |
 
 `loadSync()` does the same synchronously; it needs synchronous validators (an async one makes it throw validup's `RunSyncViolationError`). Both take the same options, everything about one run; only `read` differs (an async `Reader` on `load()`, a `ReaderSync` on `loadSync()`). An option neither knows throws an `OptionsError`:
@@ -155,7 +155,7 @@ const result = config.loadSync({
 
 | Option      | Type                               | Default               | Description                                                                 |
 |-------------|------------------------------------|-----------------------|-----------------------------------------------------------------------------|
-| `files`     | `string \| string[]`               | none                  | Config files, lowest precedence first. Relative paths resolve against `cwd`. |
+| `files`     | `string` \| `{ path, required? }`, or a list of them | none | Config files, lowest precedence first. Relative paths resolve against `cwd`. See [Config Files](#-config-files) for `required`. |
 | `cwd`       | `string`                           | `process.cwd()`       | Base directory for relative config files and `*_FILE` paths.               |
 | `env`       | `IEnvix` \| `Record<string, string \| undefined>` | the process environment | Where environment variables are read from.                               |
 | `overrides` | `DeepPartial<T>`                   | none                  | Values set in code, shaped like the config.                                 |
@@ -163,7 +163,7 @@ const result = config.loadSync({
 
 ## 🧾 Declaring Keys
 
-`defineConfig<T, D, E>({ schema, groups? })` takes one object; its `schema` holds one entry per key of `T`. The type is the completeness check: a key of `T` without an entry fails the build. `D` lists the root keys that carry no `default` (they are derived by `resolve`, or left unset until a source supplies them); `E` optionally narrows the environment variable names. `D` applies to root keys only: a key in a nested section always declares a `default`, see [Nested Sections](#-nested-sections).
+`defineConfig<T, D, E>({ schema, groups?, rejectEmpty? })` takes one object; its `schema` holds one entry per key of `T`. The type is the completeness check: a key of `T` without an entry fails the build. `D` lists the root keys that carry no `default` (they are derived by `resolve`, or left unset until a source supplies them); `E` optionally narrows the environment variable names. `D` applies to root keys only: a key in a nested section always declares a `default`, see [Nested Sections](#-nested-sections).
 
 | Field         | Type                                      | Description                                                                 |
 |---------------|-------------------------------------------|-----------------------------------------------------------------------------|
@@ -174,11 +174,11 @@ const result = config.loadSync({
 | `env`         | `string`                                  | The environment variable the key is read from.                              |
 | `readEnv`     | `(raw, name) => unknown`                  | Parses the variable. Inferred from the validator when absent; needs `env`. |
 | `envFile`     | `boolean`                                 | Also read the value from the file `<env>_FILE` names. Needs `env`.         |
-| `rejectEmpty` | `boolean`                                 | Report a variable that is set but empty or whitespace-only. Default: it counts as not set. |
+| `rejectEmpty` | `boolean`                                 | Report a variable that is set but empty or whitespace-only. Default: the `rejectEmpty` of `defineConfig`, else it counts as not set. |
 | `resolve`     | `({ value, get }) => T[K]`                | Derives the value after the sources merged.                                 |
-| `required`    | `true` \| `{ when: ({ get }) => boolean }` | A source must supply the key (always, or when `when` answers `true`).      |
+| `required`    | `true` \| `{ when: ({ get, isSupplied }) => boolean }` | A source must supply the key (always, or when `when` answers `true`). |
 
-`ConfigOptions`, the second argument, holds what spans keys: `groups` (`string[][]`), keys set all together or not at all, by document path; see [Groups](#-groups). Files, the working directory and the reader belong to a load, not to the declaration.
+Next to the `schema`, the object holds what spans keys: `groups` (`string[][]`), keys set all together or not at all, by document path, see [Groups](#-groups); and `rejectEmpty` (`boolean`), the default for every entry that reads a variable, which an entry overrides with its own `rejectEmpty`. Files, the working directory and the reader belong to a load, not to the declaration.
 
 A declaration that can never work throws an `OptionsError` in `defineConfig`: an option other than `schema` and `groups`, an `env` no reader can be inferred for, `envFile` without `env`, a group path the config does not declare, a group of fewer than two paths.
 
@@ -271,6 +271,14 @@ The merge follows the schema: it recurses into declared sections, and every othe
 
 Files are parsed by [locter](https://github.com/tada5hi/locter): `.json`, `.yml`/`.yaml`, `.conf`, and modules (`.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, …), whose default export is used. A file that does not exist is skipped (and missing from `files`); a document that is not an object is skipped; a file that exists but cannot be accessed, read or parsed throws a `LoadError` naming it, with the original error (the file system's or the reader's) as `cause`. That `cause` is not confinity's own text: a parser may quote the offending line of the file, so do not log the cause chain of a `LoadError` for a file that can hold secrets. Keys named `__proto__`, `constructor` or `prototype` are dropped from every file, JSON variable and override.
 
+A file the operator named explicitly (a `--config` path, say) should not be skipped when it is missing. Name it as an object and it throws a `LoadError` instead, with the file system's error as `cause`:
+
+```typescript
+await config.load({ files: ['app.yml', { path: options.config, required: true }] });
+```
+
+A file named more than once is read once, and is required if any naming says so.
+
 A file is read at each key's `path`; `unknownKeys` lists everything else it holds, walking no deeper than the schema does. A key starting with `x-` is never reported, so a file can carry extension keys for other tools.
 
 To parse with something else, pass `read` to the load (an async `Reader` on `load`, a `ReaderSync` on `loadSync`):
@@ -320,7 +328,7 @@ Anything else (a bare validator function, no `type`, a list of types, an object 
 | `readEnvBoolOrString` | A boolean word as a boolean, anything else as the string.                          |
 | `readEnvRaw`          | The untrimmed string.                                                              |
 
-Every reader skips an empty value, so the key keeps what a lower source gave it; all but `readEnvString` and `readEnvBoolOrString` skip a whitespace-only one too. With `rejectEmpty: true`, a set but blank (empty or whitespace-only) variable is reported instead, before its reader runs. A reader's message names the variable and never the value.
+Every reader skips an empty value, so the key keeps what a lower source gave it; all but `readEnvString` and `readEnvBoolOrString` skip a whitespace-only one too. With `rejectEmpty: true` (on the entry, or as the default in `defineConfig`), a set but blank (empty or whitespace-only) variable is reported instead, before its reader runs. A reader's message names the variable and never the value.
 
 A custom `readEnv` reports a bad value by throwing envix's `InvalidValueError` (`import { InvalidValueError } from 'envix'`), with a message that names the variable but not the value; `ConfigError` repeats that message. Any other error a reader throws shows up as `The environment variable <NAME> could not be read.`, since its message might quote the value. A `ConfinityError` thrown by a reader is not collected; it propagates.
 
@@ -357,6 +365,21 @@ Declaration order does not matter, a cycle throws an `OptionsError` naming the c
 
 `required: true` demands that a file, the environment or an override supply the key; `required: { when }` demands it when `when` answers `true` (it reads the document through the same `get`). Required keys and groups are checked on the merged document before the final resolve produces the result. A **default never counts**: the check looks at what the sources supplied, not at the merged value, so a key that is required in production can still carry a development default.
 
+`when` can ask the same question with `isSupplied(path)`: whether a source supplied the key at that document path, or any key below it. `get` cannot tell, since it answers the merged value, default included:
+
+```typescript
+from: {
+    validator: createValidator(z.string()),
+    description: 'The sender address.',
+    default: '',
+    env: 'MAIL_FROM',
+    // required as soon as any key of the `smtp` section is set
+    required: { when: ({ isSupplied }) => isSupplied('smtp') },
+},
+```
+
+A variable that is set but could not be read counts as supplied; a path the schema does not reach throws an `OptionsError`.
+
 ## 🔗 Groups
 
 ```typescript
@@ -376,7 +399,7 @@ Every error confinity raises itself extends `ConfinityError`. Errors from its de
 |----------------|--------------------------------------------------------------------------------------|
 | `ConfigError`  | `load`/`loadSync` refused the configuration. Carries every problem in `issues`.     |
 | `OptionsError` | A declaration cannot work (thrown by `defineConfig`, see [Declaring Keys](#-declaring-keys)); or, when that pass runs, a `resolve` cycle, a `get` of an undeclared path, or a JSON Schema conflict. |
-| `LoadError`    | A config file exists but could not be accessed, read or parsed. Carries `path` and, as `cause`, the reader's original error (which may quote the file). |
+| `LoadError`    | A config file exists but could not be accessed, read or parsed, or a required one does not exist. Carries `path` and, as `cause`, the reader's original error (which may quote the file). |
 
 A `ConfigError` lists every issue of one load, so a deployment is fixed in one pass:
 
@@ -407,7 +430,7 @@ The result is a JSON Schema **draft 2020-12** document shaped like the config fi
 |-------------------------------------------------|--------------------------------------------------------------------------|
 | `buildSchemaDefaults(schema)`                   | The defaults.                                                            |
 | `readSchemaFromFileTree(tree, schema)`          | The values a parsed document holds, read at each key's path.             |
-| `findUnknownSchemaPaths(tree, schema)`          | The document paths no key claims.                                        |
+| `findUnknownSchemaPaths(tree, schema)`          | The document paths no key claims (`x-` and prototype-reaching keys aside). |
 | `readSchemaFromEnv(schema, source?, options?)`  | The environment values; throws the first failed read.                   |
 | `safeReadSchemaFromEnv(schema, source?, options?)` | The same, collecting failed reads into `failures`.                    |
 | `readSchemaEntryFromEnv(entry, source?, options?)` | One entry's environment value.                                       |
