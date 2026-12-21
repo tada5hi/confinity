@@ -8,6 +8,7 @@
 import { Container } from 'validup';
 import type { SchemaInput } from '../schema/types';
 import { isSchemaEntryInput } from '../entry/check';
+import { OptionsError } from '../errors';
 import { assertSchemaValue, isSchemaInput } from '../schema/check';
 
 /**
@@ -26,6 +27,11 @@ export function mountSchema<T extends Record<string, any>>(
 
     for (const key of keys) {
         const entry = schema[key];
+
+        // validup reads a mount name as a path, so the key would never be found
+        if ((key as string).includes('.')) {
+            throw new OptionsError(`The config key "${key as string}" contains a dot; nest a section, or give the entry a "path".`);
+        }
 
         if (isSchemaEntryInput(entry)) {
             container.mount(key as string, { optional: true }, entry.validator);

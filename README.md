@@ -87,7 +87,7 @@ import { z } from 'zod';
 type AppConfig = {
     env: 'development' | 'production',
     port: number,
-    token: string,
+    token: string | undefined,              // only required in production
     db: { host: string, port: number },
 };
 
@@ -137,7 +137,7 @@ data.port; // → number, from PORT, else app.local.yml, else app.yml, else 3000
 
 | Field         | Meaning                                                                    |
 |---------------|----------------------------------------------------------------------------|
-| `data`        | The validated, typed configuration (`T`), copied so it shares no object with a default or an override. |
+| `data`        | The validated, typed configuration (`T`). Its plain objects and arrays are copies, shared with no default or override; other objects (a `Date`, a class instance) are passed as they are. |
 | `files`       | The absolute paths of the files that contributed, in order. A file that does not exist is skipped and absent here. |
 | `unknownKeys` | Document paths the files hold that no key claims, each once, e.g. a key at a retired location. |
 

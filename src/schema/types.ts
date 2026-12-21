@@ -42,8 +42,9 @@ export type SchemaEntryRequired = true | {
 /**
  * The source data {@link assertSchemaRequired} checks a required key's
  * presence in: what `readSchemaFromEnv` and `readSchemaFromFileTree` returned,
- * and the overrides a caller passed in code. Only the sources given count, so
- * a value equal to its default, or one the defaults alone produced, is unset.
+ * and the overrides a caller passed in code. Only the sources given count: a value
+ * the defaults alone produced is unset, while one a source supplied is set,
+ * even when it equals the default.
  */
 export type SchemaRequiredSource<T> = {
     env?: Partial<T>,

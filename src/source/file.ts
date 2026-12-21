@@ -159,11 +159,14 @@ export function findUnknownSchemaPaths<T>(
         for (const [name, value] of Object.entries(node)) {
             const path = prefix ? `${prefix}.${name}` : name;
 
-            if (claimed.has(path) || name.startsWith('x-')) {
+            // a literal dotted key is never what a path addresses
+            const addressable = !name.includes('.');
+
+            if ((addressable && claimed.has(path)) || name.startsWith('x-')) {
                 continue;
             }
 
-            if (traversed.has(path) && isRecord(value)) {
+            if (addressable && traversed.has(path) && isRecord(value)) {
                 walk(value, path);
 
                 continue;

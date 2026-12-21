@@ -116,8 +116,8 @@ function describeMissing(item: SchemaRequiredMissing, source: SchemaRequiredSour
  *
  * Presence is read from the SOURCE data (the results of `readSchemaFromEnv`
  * and `readSchemaFromFileTree`, and the overrides), never from the merged
- * document, so a value the defaults produced, or one equal to its default,
- * still counts as unset. `data` is the merged document, the input
+ * document, so a value the defaults alone produced still counts as unset (one a
+ * source supplied is set, even when it equals the default). `data` is the merged document, the input
  * `resolveSchemaData` takes: `when` reads it through the same lazy path
  * getter, so it may ask for a derived key.
  */

@@ -13,7 +13,7 @@ v3 replaces the store API with a declared configuration. In v2 you loaded files 
 | v2                                                          | v3                                                                                         |
 |-------------------------------------------------------------|--------------------------------------------------------------------------------------------|
 | `FSStore`, `Store`                                          | `defineConfig(schema, options)` returns a `Config`; `load()` / `loadSync()` read everything. |
-| `Container` (read-only view)                                | Hand out the `data` that `load()` returns. It is a copy, so a consumer cannot change the config through it. |
+| `Container` (read-only view)                                | Hand out the `data` that `load()` returns. Its plain objects and arrays are copies, so a consumer cannot change the config through them. |
 | `store.get(key)` / `store.getSync(key)` / `store.has(key)`  | Plain property access on the typed `data`.                                                  |
 | `NamingScheme`, `INamingScheme`, `prefix` / `suffix` / `extensions` discovery | `load({ files })`: the files are named, in order. Nothing is discovered.  |
 | Namespaces from file names (`project.server.conf` answering `server.*`) | Every file is read from its root. Nest the keys in the file (`server: { … }`) and nest the section in `defineConfig` (`server: { host: …, port: … }`); an entry can also spell an explicit `path`. |
@@ -76,7 +76,7 @@ A v2 file `project.server.conf` holding `port=4010` was answered under `server`.
 
 Behaviours worth checking in your own code:
 
-- A **v2 `get` fallback chain** (`getSync('server.db.host') ?? getSync('db.host')`) becomes a `resolve` on the more specific key, which reads the other one by its document path: `resolve: ({ value, get }) => value ?? get('db.host')`. `get` reaches keys, not sections.
+- A **v2 `get` fallback chain** (`getSync('server.db.host') ?? getSync('db.host')`) becomes a `resolve` on the more specific key, which reads the other one by its document path: `resolve: ({ value, get }) => (value ?? get('db.host')) as string` (`value` and `get()` are `unknown`). `get` reaches keys, not sections.
 - **Values are validated.** A value v2 passed through (a port given as the string `"4010"` in a JSON file) is now refused unless its validator accepts it; environment variables are parsed by their reader first.
 - **Unknown keys are not errors.** They are listed in `result.unknownKeys`; report them if you want them reported.
 
@@ -103,6 +103,6 @@ Behaviours to check when moving from hand-written kit layering to `load()`:
 - **Required keys are checked before the final resolve.** Where a required key is missing and a resolver would also throw, `load` reports the missing key in its `ConfigError`.
 - **An override counts as supplied** for `required` and groups whenever its value is not `undefined`, `null` and `''` included, as a file or environment value always did.
 - **No `safeParse` on an entry.** `entry.type.safeParse(value)` has no counterpart on a validup validator: mount `entry.validator` on a validup `Container` and call `safeRunSync` (or `mountSchema` for a whole schema).
-- **A named config file that does not exist is skipped.** v2's `loadFile` threw for one. A file that exists but cannot be accessed or read still throws a `LoadError`. A caller with an explicit `--config` path checks that the path is in the returned `files`.
+- **A named config file that does not exist is skipped.** v2's `loadFile` threw for one. A file that exists but cannot be accessed or read still throws a `LoadError`. A caller with an explicit `--config` path checks that the resolved path (`path.resolve(cwd, file)`; `files` holds absolute paths) is in the returned `files`.
 
 New on top of the kit: `readEnvNumber`, `envFile` (`*_FILE` secrets), `groups`, `safeReadSchemaFromEnv` and `findSchemaRequiredMissing`. `assertSchemaRequired` still throws envix's `NotSetError`, and the readers still throw envix's `InvalidValueError`.

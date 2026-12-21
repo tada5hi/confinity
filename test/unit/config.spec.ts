@@ -478,6 +478,69 @@ describe('files', () => {
     });
 });
 
+describe('declaration snapshots', () => {
+    it('should refuse a key that contains a dot', () => {
+        expect(() => defineConfig<Record<string, string>>({
+            'a.b': {
+                validator: createValidator(z.string()),
+                description: 'A dotted key.',
+                default: '',
+            },
+        })).toThrow(OptionsError);
+    });
+
+    it('should not follow a later change of an entry it was given', async () => {
+        const name = {
+            validator: createValidator(z.string()),
+            description: 'A name.',
+            default: 'declared',
+        };
+        const config = defineConfig<{ name: string }>({ name });
+
+        name.default = 'changed';
+
+        expect(config.loadSync({ env: {} }).data.name).toEqual('declared');
+    });
+
+    it('should report a literal dotted document key as unknown', async () => {
+        const result = await loadBoth(createConfig(), {
+            env: {},
+            files: 'base.yml',
+            read: async () => ({ 'server.port': 9 }),
+            readSync: () => ({ 'server.port': 9 }),
+        });
+
+        expect(result.unknownKeys).toEqual(['server.port']);
+        expect(result.data.server.port).toEqual(DEFAULTS.server.port);
+    });
+
+    it('should export a JSON Schema that shares nothing with a validator description', () => {
+        const description = {
+            type: 'array',
+            items: { $ref: '#/$defs/__proto__' },
+            $defs: JSON.parse('{"__proto__":{"type":"string"}}') as Record<string, unknown>,
+        };
+        const config = defineConfig<{ list: string[] }>({
+            list: {
+                validator: { run: (ctx) => ctx.value as string[], describe: () => description },
+                description: 'A list.',
+                default: [],
+            },
+        });
+
+        const document = config.toJSONSchema({ title: 'List' }) as {
+            $defs: Record<string, unknown>,
+            properties: { list: { items: Record<string, unknown> } }
+        };
+
+        expect(Object.hasOwn(document.$defs, '__proto__')).toBe(true);
+
+        document.properties.list.items.changed = true;
+
+        expect(description.items).toEqual({ $ref: '#/$defs/__proto__' });
+    });
+});
+
 describe('unknown options', () => {
     it('should refuse an option the declaration or a load does not know', async () => {
         const options = { files: 'base.yml' } as ConfigOptions;
@@ -702,9 +765,9 @@ describe('combined error', () => {
             },
         });
 
-        const error = await config.load({ env: { PAYLOAD: 'SECRET-payload' } })
-            .catch((e: unknown) => e) as ConfigError;
+        const error = await failBoth(config, { env: { PAYLOAD: 'SECRET-payload' } });
 
+        expect(error.message).not.toContain('SECRET');
         expect(error.issues).toEqual([
             {
                 path: 'payload',
@@ -1095,6 +1158,8 @@ describe('*_FILE', () => {
 
     it('should report both variables being set', async () => {
         const error = await failBoth(createConfig(), { env: { TOKEN: 'SECRET-token-value', TOKEN_FILE: 'secret.txt' } });
+
+        expect(error.message).not.toContain('SECRET');
 
         expect(error.issues).toEqual([
             {

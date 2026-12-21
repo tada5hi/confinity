@@ -79,7 +79,7 @@ export function prepareSchema<T>(
         if (isSchemaEntryInput(value)) {
             output[key] = parents.length > 0 && !value.path ?
                 { ...value, path: location } :
-                value;
+                { ...value };
 
             continue;
         }

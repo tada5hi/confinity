@@ -51,7 +51,13 @@ export function copy<T>(value: T, seen: Map<object, unknown> = new Map()) : T {
         seen.set(value, output);
 
         for (const [key, item] of Object.entries(value)) {
-            output[key] = copy(item, seen);
+            // defined, not assigned: an own `__proto__` key stays an own key
+            Object.defineProperty(output, key, {
+                value: copy(item, seen),
+                enumerable: true,
+                writable: true,
+                configurable: true,
+            });
         }
 
         return output as T;

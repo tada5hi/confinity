@@ -48,7 +48,13 @@ function hoistDefinitions(
             );
         }
 
-        definitions[name] = structuredClone(definition);
+        // defined, not assigned: `__proto__` is a legal definition name
+        Object.defineProperty(definitions, name, {
+            value: structuredClone(definition),
+            enumerable: true,
+            writable: true,
+            configurable: true,
+        });
     }
 }
 
@@ -56,7 +62,8 @@ function buildProperty<T, K extends keyof T>(
     entry: SchemaEntryInput<T, K>,
     envKey: string,
 ) : Record<string, unknown> {
-    const property : Record<string, unknown> = { ...describeSchemaEntry(entry) };
+    // copied whole: a validator may answer the same description every time
+    const property = copy(describeSchemaEntry(entry) ?? {}) as Record<string, unknown>;
 
     delete property.$schema;
 
