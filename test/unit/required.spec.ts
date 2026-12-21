@@ -17,6 +17,7 @@ import {
     assertSchemaRequired,
     buildSchemaDefaults,
     defineSchema,
+    findSchemaRequiredMissing,
     mergeSchemaData,
     readEnvInt,
     readEnvString,
@@ -207,5 +208,51 @@ describe('rejectEmpty', () => {
     it('should keep skipping a blank variable by default', () => {
         expect(readSchemaFromEnv(createSchema(), createSource({ CLIENT_SECRET: '', LISTENER_URL: '' })))
             .toEqual({ listener: {} });
+    });
+});
+
+describe('findSchemaRequiredMissing', () => {
+    it('should return the missing keys and count the overrides as a source', () => {
+        type Required = { a: string, nested: { b: string } };
+
+        const entry = (env?: string) => ({
+            validator: createValidator(z.string()),
+            description: '',
+            default: '',
+            required: true as const,
+            ...(env ? { env } : {}),
+        });
+
+        const schema = defineSchema<Required>({
+            a: entry('A'),
+            nested: defineSchema<Required['nested']>({ b: entry() }, { pathPrefix: 'nested' }),
+        });
+
+        expect(findSchemaRequiredMissing(schema, {}, { source: {} })).toEqual([
+            { path: 'a', env: 'A' },
+            { path: 'nested.b' },
+        ]);
+
+        expect(findSchemaRequiredMissing(schema, {}, { source: { overrides: { a: 'x', nested: { b: 'y' } } } })).toEqual([]);
+    });
+});
+
+describe('a throwing `when` over a supplied key', () => {
+    it('should propagate from findSchemaRequiredMissing', () => {
+        const schema = defineSchema<{ a: string }>({
+            a: {
+                validator: createValidator(z.string()),
+                description: '',
+                default: '',
+                required: {
+                    when: () => {
+                        throw new Error('when failed');
+                    },
+                },
+            },
+        });
+
+        expect(() => findSchemaRequiredMissing(schema, { a: 'x' }, { source: { overrides: { a: 'x' } } }))
+            .toThrow('when failed');
     });
 });

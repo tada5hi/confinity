@@ -1026,6 +1026,16 @@ describe('document path collisions', () => {
         ));
     });
 
+    it('should refuse colliding keys before reading a document that is not an object', () => {
+        const schema = {
+            a: text({ path: 'shared' }),
+            b: text({ path: 'shared' }),
+        } as unknown as SchemaInput<any>;
+
+        expect(() => readSchemaFromFileTree(null, schema)).toThrow(OptionsError);
+        expect(() => findUnknownSchemaPaths('x', schema)).toThrow(OptionsError);
+    });
+
     it.each(passes)('should refuse one declared section object placed at two keys in %s', (_name, pass) => {
         const section = defineSchema<{ host: string }>({ host: text() as any }, { pathPrefix: 'db' });
 

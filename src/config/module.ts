@@ -8,17 +8,13 @@
 import { Envix, InvalidValueError, envix } from 'envix';
 import type { IEnvix } from 'envix';
 import process from 'node:process';
-import { Container, isObject } from 'validup';
+import { Container } from 'validup';
 import type { Result, ValidupError } from 'validup';
 import { assertSchemaEntryEnv } from '../entry/env';
 import type { ConfigIssue } from '../errors';
 import { ConfigError, OptionsError } from '../errors';
 import { buildSchemaJSONSchema } from '../json-schema/module';
-import type {
-    SchemaInput,
-    SchemaRequiredMissing,
-    SchemaRequiredSource,
-} from '../schema/types';
+import type { SchemaInput, SchemaRequiredSource } from '../schema/types';
 import type { SchemaKey } from '../schema/walk';
 import { indexSchema } from '../schema/walk';
 import { buildSchemaDefaults } from '../source/defaults';
@@ -28,6 +24,7 @@ import { mergeSchemaData } from '../source/merge';
 import { resolveSchemaData } from '../source/resolve';
 import type { SchemaEnvFailure } from '../source/types';
 import { mountSchema } from '../validation/module';
+import { createSchemaPresence, findSchemaGroupMissing } from '../validation/presence';
 import { findRequiredMissing } from '../validation/required';
 import { copy } from './copy';
 import { prepareSchema } from './prepare';
@@ -76,23 +73,6 @@ function assertOptionKeys(options: object, allowed: string[], target: string) : 
 
 function describeKey(key: SchemaKey) : Pick<ConfigIssue, 'path' | 'env'> {
     return key.entry.env ? { path: key.path, env: key.entry.env } : { path: key.path };
-}
-
-/**
- * Own properties only, like every other read of a document.
- */
-function hasValueAt(data: unknown, keys: string[]) : boolean {
-    let node = data;
-
-    for (const key of keys) {
-        if (!isObject(node) || !Object.hasOwn(node, key)) {
-            return false;
-        }
-
-        node = node[key];
-    }
-
-    return typeof node !== 'undefined';
 }
 
 function toEnvix(input: ConfigLoadBaseOptions<unknown>['env']) : IEnvix {
@@ -322,11 +302,14 @@ export class Config<T> implements IConfig<T> {
             }
         }
 
-        for (const missing of this.findMissing(data, sources.source, !result.success)) {
-            if (unreadable.has(missing.path)) {
-                continue;
-            }
+        const presence = createSchemaPresence(sources.source, unreadable);
 
+        // A `when` reads the document through its resolvers, and when
+        // validation refused it, that is an UNVALIDATED document, over which
+        // one of them may well throw: that failure says nothing new, so only
+        // that key's check is dropped. An unreadable variable alone leaves a
+        // validated document behind, so a `when` throwing over it propagates.
+        for (const missing of findRequiredMissing(this.schema, data, presence, !result.success)) {
             issues.push({
                 ...missing,
                 code: 'required',
@@ -334,22 +317,12 @@ export class Config<T> implements IConfig<T> {
             });
         }
 
-        for (const group of this.groups) {
-            const absent = group.filter((key) => !(unreadable.has(key.path) || this.isSupplied(key, sources.source)));
-
-            if (absent.length === 0 || absent.length === group.length) {
-                continue;
-            }
-
-            for (const key of absent) {
-                const others = group.filter((other) => other !== key);
-
-                issues.push({
-                    ...describeKey(key),
-                    code: 'group',
-                    message: `must be set together with ${others.map((other) => `"${other.path}"`).join(', ')}.`,
-                });
-            }
+        for (const { key, others } of findSchemaGroupMissing(this.groups, presence)) {
+            issues.push({
+                ...describeKey(key),
+                code: 'group',
+                message: `must be set together with ${others.map((other) => `"${other.path}"`).join(', ')}.`,
+            });
         }
 
         if (issues.length > 0) {
@@ -361,31 +334,6 @@ export class Config<T> implements IConfig<T> {
             files: sources.files,
             unknownKeys: sources.unknownKeys,
         };
-    }
-
-    /**
-     * The required keys no source supplied. A `when` reads the document
-     * through its resolvers, and when validation refused the document, that
-     * is an UNVALIDATED document, over which one of them may well throw: that
-     * failure says nothing new, so only that key's check is dropped and every
-     * other required key is still checked. An unreadable variable alone
-     * leaves a validated document behind, so a `when` throwing over it is a
-     * fault of its own and propagates.
-     */
-    protected findMissing(
-        data: Partial<T>,
-        source: SchemaRequiredSource<T>,
-        unvalidated: boolean,
-    ) : SchemaRequiredMissing[] {
-        return findRequiredMissing(this.schema, data, { source }, unvalidated);
-    }
-
-    /**
-     * Whether a file, the environment or the overrides set the key. A
-     * default never does.
-     */
-    protected isSupplied(key: SchemaKey, source: SchemaRequiredSource<T>) : boolean {
-        return [source.file, source.env, source.overrides].some((data) => hasValueAt(data, key.keys));
     }
 
     /**

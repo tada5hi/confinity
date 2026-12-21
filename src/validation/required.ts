@@ -15,37 +15,8 @@ import type {
 import type { SchemaKey } from '../schema/walk';
 import { indexSchema } from '../schema/walk';
 import { createSchemaPathGetter } from '../source/getter';
-
-function readSection(value: unknown, key: string) : Record<string, unknown> | undefined {
-    if (typeof value !== 'object' || value === null || !Object.hasOwn(value, key)) {
-        return undefined;
-    }
-
-    const section = (value as Record<string, unknown>)[key];
-
-    return typeof section === 'object' && section !== null ?
-        section as Record<string, unknown> :
-        undefined;
-}
-
-/**
- * Whether a source holds a value for the key: own properties only, through
- * every section on the way.
- */
-function isSuppliedBy(data: unknown, keys: string[]) : boolean {
-    let node : unknown = data;
-
-    for (const name of keys.slice(0, -1)) {
-        node = readSection(node, name);
-    }
-
-    const name = keys.at(-1) as string;
-
-    return typeof node === 'object' &&
-        node !== null &&
-        Object.hasOwn(node, name) &&
-        typeof (node as Record<string, unknown>)[name] !== 'undefined';
-}
+import type { SchemaPresence } from './presence';
+import { createSchemaPresence } from './presence';
 
 /**
  * Whether a `when` asks for its key. With `skipFailedWhen`, a `when` that
@@ -69,17 +40,15 @@ function isRequiredWhen(
 
 function collectMissing(
     keys: SchemaKey[],
-    source: SchemaRequiredSource<any>,
+    presence: SchemaPresence,
     get: (path: string) => unknown,
     skipFailedWhen: boolean,
 ) : SchemaRequiredMissing[] {
     const missing : SchemaRequiredMissing[] = [];
 
-    for (const {
-        keys: names,
-        path,
-        entry,
-    } of keys) {
+    for (const key of keys) {
+        const { entry, path } = key;
+
         if (!entry.required) {
             continue;
         }
@@ -88,11 +57,7 @@ function collectMissing(
             continue;
         }
 
-        const supplied = [source.env, source.file, source.overrides].some(
-            (data) => isSuppliedBy(data, names),
-        );
-
-        if (!supplied) {
+        if (!presence.isSupplied(key)) {
             missing.push({ path, ...(entry.env ? { env: entry.env } : {}) });
         }
     }
@@ -130,25 +95,26 @@ export function findSchemaRequiredMissing<T>(
     data: Partial<T>,
     options: SchemaRequiredOptions<T>,
 ) : SchemaRequiredMissing[] {
-    return findRequiredMissing(schema, data, options, false);
+    return findRequiredMissing(schema, data, createSchemaPresence(options.source), false);
 }
 
 /**
- * {@link findSchemaRequiredMissing}, optionally dropping only the check of a
- * key whose `when` throws (over a document validation refused, which says
- * nothing new) while every other key is still checked. Internal.
+ * {@link findSchemaRequiredMissing} over a given presence, optionally
+ * dropping only the check of a key whose `when` throws (over a document
+ * validation refused, which says nothing new) while every other key is still
+ * checked. Internal.
  */
 export function findRequiredMissing<T>(
     schema: SchemaInput<T>,
     data: Partial<T>,
-    options: SchemaRequiredOptions<T>,
+    presence: SchemaPresence,
     skipFailedWhen: boolean,
 ) : SchemaRequiredMissing[] {
     const keys = indexSchema(schema);
 
     const { get } = createSchemaPathGetter(schema, data);
 
-    return collectMissing(keys, options.source, get, skipFailedWhen);
+    return collectMissing(keys, presence, get, skipFailedWhen);
 }
 
 /**
