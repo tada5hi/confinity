@@ -378,7 +378,7 @@ from: {
 },
 ```
 
-A variable that is set but could not be read counts as supplied; a path the schema does not reach throws an `OptionsError`.
+Like `get`, `isSupplied` takes the path in the document, which differs from the key's place in the config where a `path` or `pathPrefix` moved it. A path the schema does not reach throws an `OptionsError` when `when` asks for it. In a `load`, a variable that is set but could not be read counts as supplied.
 
 ## 🔗 Groups
 

@@ -60,8 +60,20 @@ function resolveFiles(files: ConfigFiles, cwd: string = process.cwd()) : Resolve
     for (const item of Array.isArray(files) ? files : [files]) {
         const file = typeof item === 'string' ? { path: item } : item;
 
-        if (!isObject(file) || typeof file.path !== 'string' || (typeof item !== 'string' && file.path.length === 0)) {
-            throw new OptionsError('Every item of "files" is a path or an object naming one as `path`.');
+        const unknown = isObject(file) ?
+            Object.keys(file).filter((key) => key !== 'path' && key !== 'required') :
+            [];
+
+        if (
+            !isObject(file) ||
+            typeof file.path !== 'string' ||
+            (typeof item !== 'string' && file.path.length === 0) ||
+            (typeof file.required !== 'undefined' && typeof file.required !== 'boolean') ||
+            unknown.length > 0
+        ) {
+            throw new OptionsError(
+                'Every item of "files" is a path, or an object holding a `path` and optionally a boolean `required`.',
+            );
         }
 
         const resolved = path.resolve(cwd, file.path);
