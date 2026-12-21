@@ -26,10 +26,9 @@ import type { SchemaEnvFailure } from '../source/types';
 import { mountSchema } from '../validation/module';
 import { createSchemaPresence, findSchemaGroupMissing } from '../validation/presence';
 import { findRequiredMissing } from '../validation/required';
-import { copy } from './copy';
+import { copy, sanitize } from '../utils/copy';
 import { prepareSchema } from './prepare';
 import { readConfigFiles, readConfigFilesSync } from './read';
-import { sanitize } from './sanitize';
 import type {
     ConfigDocument,
     ConfigJSONSchemaOptions,
@@ -228,9 +227,7 @@ export class Config<T> implements IConfig<T> {
         options: ConfigLoadBaseOptions<T>,
         cwd: string,
     ) : ConfigSources<T> {
-        // copied, so a validator or resolver mutating a value it was handed
-        // cannot change the default the next load starts from
-        const defaults = copy(buildSchemaDefaults(this.schema));
+        const defaults = buildSchemaDefaults(this.schema);
 
         const file = mergeSchemaData(
             this.schema,
@@ -243,11 +240,11 @@ export class Config<T> implements IConfig<T> {
 
         const env = safeReadSchemaFromEnv(this.schema, toEnvix(options.env), { cwd });
 
-        // a JSON variable and an override built from parsed input can carry
-        // the same keys a file can
+        // an override built from parsed input can carry the same keys a
+        // file can
         const source : SchemaRequiredSource<T> = {
             file,
-            env: sanitize(env.data),
+            env: env.data,
             overrides: sanitize(options.overrides ?? {}) as Partial<T>,
         };
 

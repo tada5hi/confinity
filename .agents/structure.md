@@ -12,10 +12,8 @@ confinity/
 │   │   ├── define.ts       # defineConfig: declares the root schema, returns a Config
 │   │   ├── module.ts       # Config implements IConfig: load / loadSync / toJSONSchema
 │   │   ├── types.ts        # IConfig, ConfigOptions, ConfigLoadOptions, ConfigLoadSyncOptions, ConfigLoadResult, ConfigDocument, Reader, ReaderSync, DeepPartial
-│   │   ├── copy.ts         # copy: structural copy of plain objects/arrays (cycle-safe), internal
 │   │   ├── prepare.ts      # prepareSchema: plain nested sections + derived paths, internal
-│   │   ├── read.ts         # readConfigFiles / readConfigFilesSync: existing files → documents (public)
-│   │   └── sanitize.ts     # sanitize: strip __proto__/constructor/prototype keys, internal
+│   │   └── read.ts         # readConfigFiles / readConfigFilesSync: existing files → documents (public)
 │   ├── entry/
 │   │   ├── check.ts        # isSchemaEntryInput
 │   │   ├── describe.ts     # describeSchemaEntry: the validator's describe(), guarded (internal)
@@ -38,6 +36,8 @@ confinity/
 │   │   ├── merge.ts        # mergeSchemaData
 │   │   ├── resolve.ts      # resolveSchemaData
 │   │   └── types.ts        # SchemaEnvFailure, SchemaEnvResult
+│   ├── utils/
+│   │   └── copy.ts         # isPlainObject / copy / sanitize: one cycle-safe walk of plain objects and arrays (internal)
 │   └── validation/
 │       ├── module.ts       # mountSchema: validators onto a validup Container
 │       ├── presence/       # createSchemaPresence / findSchemaGroupMissing + SchemaPresence, SchemaGroupMissing (internal)
@@ -64,6 +64,7 @@ confinity/
 | `src/schema/`     | What a schema is: the declaration shapes, `defineSchema`, telling a section from an entry, and the one walk every pass shares (`walk/`). |
 | `src/source/`     | Where values come from, one pass per source, plus the schema-aware merge and the `resolve` pass. |
 | `src/validation/` | Mounting validators onto a validup `Container`, whether a source supplied a key (`presence/`), and the `required` check. |
+| `src/utils/`      | Internal helpers shared by the passes: the structural `copy` and the prototype-key-stripping `sanitize`. |
 | `src/json-schema/`| The JSON Schema (draft 2020-12) export.                                                         |
 | `src/errors/`     | The `ConfinityError` taxonomy, one class per file.                                              |
 
@@ -92,4 +93,4 @@ confinity/
 ```
 
 - **ESM-only**: no CJS entry. Only `dist/` is published; `sideEffects: false`.
-- The public API is whatever `src/index.ts` re-exports. Files not re-exported by a directory barrel (`config/copy.ts`, `config/prepare.ts`, `config/sanitize.ts`, `entry/describe.ts`, `schema/walk/`, `source/getter.ts`, `validation/presence/`) are internal, and the `entry/` and `schema/` barrels re-export selectively (`isSchemaEntryInput`, `isSchemaInput`, `SCHEMA_SYMBOL`), so `assertSchemaValue` and `SCHEMA_PREFIX_SYMBOL` stay internal too. `protected` members of `Config` are a subclassing surface, not part of the semver contract.
+- The public API is whatever `src/index.ts` re-exports. Files not re-exported by a directory barrel (`config/prepare.ts`, `entry/describe.ts`, `schema/walk/`, `source/getter.ts`, `utils/copy.ts`, `validation/presence/`) are internal, and the `entry/` and `schema/` barrels re-export selectively (`isSchemaEntryInput`, `isSchemaInput`, `SCHEMA_SYMBOL`), so `assertSchemaValue` and `SCHEMA_PREFIX_SYMBOL` stay internal too. `protected` members of `Config` are a subclassing surface, not part of the semver contract.

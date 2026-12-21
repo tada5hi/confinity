@@ -7,7 +7,7 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import { isObject } from 'validup';
-import { copy } from '../config/copy';
+import { copy } from '../utils/copy';
 import { describeSchemaEntry } from '../entry/describe';
 import { OptionsError } from '../errors';
 import type { SchemaEntryInput, SchemaInput } from '../schema/types';

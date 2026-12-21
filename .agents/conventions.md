@@ -40,7 +40,7 @@
 
 - Each concern is a **directory** with an `index.ts` barrel: `config/`, `entry/`, `errors/`, `json-schema/`, `schema/`, `source/`, `validation/`. Types sit in the directory's `types.ts`; a class or the main function in `module.ts` (or a file named for what it does: `define.ts`, `check.ts`, `env.ts`).
 - One class per file (`max-classes-per-file`).
-- Internal helpers live in files the barrel does not re-export (`config/copy.ts`, `config/prepare.ts`, `config/sanitize.ts`, `entry/describe.ts`, `source/getter.ts`).
+- Internal helpers live in files the barrel does not re-export (`config/prepare.ts`, `entry/describe.ts`, `schema/walk/`, `source/getter.ts`, `utils/copy.ts`, `validation/presence/`).
 - Imports inside `src/` are extensionless relative imports (`'./module'`).
 
 ## TypeScript
@@ -90,6 +90,6 @@ The commit `type` drives the next release version — release-please reads the h
 - No zod in `src/`; zod and `@validup/zod` are for tests only. Use `isObject` / `isValidator` from `validup`.
 - **Never put a config value in an error.** Name variables, document paths and file paths only.
 - **Validate at construction; report at load.** Anything decidable from the declaration throws an `OptionsError` in `defineConfig`; everything about the document goes into the one `ConfigError`.
-- **Never let an internal reference escape.** Inputs are `sanitize`d on the way in and the result is `copy`'d on the way out.
+- **Never let an internal reference escape.** Inputs are `sanitize`d where they enter (a file document, an env value, an override), defaults are `copy`'d where they are built, and the result is `copy`'d on the way out.
 - **Prefer removing API to adding a flag.** A new option needs to justify itself against the caller writing one obvious line.
 - Keep changes covered by tests in `test/` and consistent with the conventions above.

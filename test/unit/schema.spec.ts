@@ -34,6 +34,7 @@ import {
     readEnvJSON,
     readEnvNumber,
     readEnvString,
+    readSchemaEntryFromEnv,
     readSchemaFromEnv,
     readSchemaFromFileTree,
     resolveSchemaData,
@@ -1100,5 +1101,113 @@ describe('document path collisions', () => {
 
         expect(() => mountSchema(container, schema)).not.toThrow();
         expect(container.runSync(merged)).toEqual({ core: { port: 3001 }, admin: { port: 4002 } });
+    });
+});
+
+describe('source hygiene', () => {
+    const createSource = (values: Record<string, string>) => new Envix({ read: (key) => values[key] });
+
+    const POLLUTED = '{"__proto__":{"polluted":true},"constructor":1,"ok":2}';
+
+    const JSON_ENTRY = {
+        validator: createValidator(z.record(z.string(), z.unknown())),
+        description: 'A JSON value.',
+        env: 'POLICY',
+        readEnv: readEnvJSON,
+    };
+
+    it('should strip prototype-reaching keys from an env JSON value in readSchemaFromEnv', () => {
+        const schema = { policy: JSON_ENTRY } as SchemaInput<{ policy: Record<string, unknown> }>;
+
+        const data = readSchemaFromEnv(schema, createSource({ POLICY: POLLUTED })) as { policy: Record<string, unknown> };
+
+        expect(Object.keys(data.policy)).toEqual(['ok']);
+        expect(Object.getOwnPropertyNames(data.policy)).toEqual(['ok']);
+        expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    });
+
+    it('should strip prototype-reaching keys from an env JSON value in readSchemaEntryFromEnv', () => {
+        const value = readSchemaEntryFromEnv(JSON_ENTRY, createSource({ POLICY: POLLUTED })) as unknown as Record<string, unknown>;
+
+        expect(Object.getOwnPropertyNames(value)).toEqual(['ok']);
+    });
+
+    it('should strip prototype-reaching keys from what a custom reader returns', () => {
+        const entry = {
+            ...JSON_ENTRY,
+            readEnv: () => JSON.parse(POLLUTED) as unknown,
+        };
+
+        const value = readSchemaEntryFromEnv(entry, createSource({ POLICY: 'x' })) as unknown as Record<string, unknown>;
+
+        expect(Object.getOwnPropertyNames(value)).toEqual(['ok']);
+    });
+
+    it('should copy an object default, and an array nested in one, per call', () => {
+        const entry = {
+            validator: createValidator(z.object({ tags: z.array(z.string()) })),
+            description: 'An object default.',
+            default: { tags: ['a'] },
+        };
+        const schema = { policy: entry } as SchemaInput<{ policy: { tags: string[] } }>;
+
+        const first = buildSchemaDefaults(schema) as { policy: { tags: string[] } };
+        const second = buildSchemaDefaults(schema) as { policy: { tags: string[] } };
+
+        expect(first.policy).not.toBe(second.policy);
+        expect(first.policy).not.toBe(entry.default);
+        expect(first.policy.tags).not.toBe(second.policy.tags);
+        expect(first.policy.tags).not.toBe(entry.default.tags);
+
+        first.policy.tags.push('b');
+
+        expect(entry.default).toEqual({ tags: ['a'] });
+        expect(second.policy).toEqual({ tags: ['a'] });
+    });
+
+    it('should carry a class instance, Date or Map in a default or env value through by reference', () => {
+        class Client {
+            name = 'client';
+        }
+
+        const client = new Client();
+        const date = new Date(0);
+        const map = new Map([['a', 1]]);
+
+        const any = createValidator(z.any());
+        const schema = {
+            holder: {
+                validator: any,
+                description: 'Holds non-plain values.',
+                default: {
+                    client,
+                    date,
+                    map,
+                },
+            },
+            fromEnv: {
+                validator: any,
+                description: 'Read by a custom reader.',
+                env: 'HOLDER',
+                readEnv: () => ({
+                    client,
+                    date,
+                    map,
+                }),
+            },
+        } as SchemaInput<{ holder: unknown, fromEnv: unknown }>;
+
+        const defaults = buildSchemaDefaults(schema) as { holder: Record<string, unknown> };
+
+        expect(defaults.holder.client).toBe(client);
+        expect(defaults.holder.date).toBe(date);
+        expect(defaults.holder.map).toBe(map);
+        expect(map.get('a')).toEqual(1);
+
+        const env = readSchemaFromEnv(schema, createSource({ HOLDER: 'x' })) as { fromEnv: Record<string, unknown> };
+
+        expect(env.fromEnv.client).toBe(client);
+        expect(env.fromEnv.date).toBe(date);
+        expect(env.fromEnv.map).toBe(map);
     });
 });

@@ -13,6 +13,7 @@ import { isObject } from 'validup';
 import type { JSONSchema } from 'validup';
 import { OptionsError } from '../errors';
 import type { SchemaEntryInput, SchemaEnvReader } from '../schema/types';
+import { sanitize } from '../utils/copy';
 import {
     readEnvBoolStrict,
     readEnvInt,
@@ -221,6 +222,10 @@ function readRawValue(
  * whitespace-only) value instead, with envix's `InvalidValueError` naming
  * the variable in `keys`, before its reader runs.
  *
+ * Whatever the reader answers is returned without the prototype-reaching
+ * keys `__proto__`, `constructor` and `prototype`, at every depth of a
+ * plain object or array.
+ *
  * The variable is read from `source`, the process environment unless given.
  */
 export function readSchemaEntryFromEnv<T, K extends keyof T>(
@@ -251,5 +256,5 @@ export function readSchemaEntryFromEnv<T, K extends keyof T>(
         });
     }
 
-    return reader(raw.value, raw.name) as T[K] | undefined;
+    return sanitize(reader(raw.value, raw.name)) as T[K] | undefined;
 }

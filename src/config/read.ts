@@ -12,7 +12,7 @@ import process from 'node:process';
 import { types } from 'node:util';
 import { isObject } from 'validup';
 import { LoadError } from '../errors';
-import { sanitize } from './sanitize';
+import { sanitize } from '../utils/copy';
 import type {
     ConfigDocument,
     ConfigFilesOptions,

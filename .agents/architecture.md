@@ -41,12 +41,13 @@ An **entry** is an object with a `validator` (a validup `Validator` descriptor, 
 - The reader is `entry.readEnv`, else `resolveSchemaEnvReader` maps the JSON Schema `type` of `validator.describe({})` (guarded by try/catch in `describeSchemaEntry`): `string` → `readEnvString`, `integer` → `readEnvInt`, `number` → `readEnvNumber`, `boolean` → `readEnvBoolStrict`. A nullable form (`type: [T, 'null']`, or `anyOf` of exactly one typed branch and `{ type: 'null' }`) maps as `T`; anything else infers nothing. An `env` with no reader, or `envFile` with no `env`, throws `OptionsError` (`assertSchemaEntryEnv`, called for every key in the `Config` constructor and again per read).
 - `envFile: true` also reads `<env>_FILE`: set and not blank, it names a file (relative to `cwd`) whose content, minus one trailing `\n` / `\r\n`, is the raw value. Both variables set (non-blank), or an unreadable file, throw envix `InvalidValueError`.
 - `rejectEmpty: true` refuses a set but blank raw value before the reader runs (naming the variable, or the file named by `X_FILE`). Otherwise every reader answers `undefined` for an empty value and the key falls through to lower sources.
+- `readSchemaEntryFromEnv` `sanitize`s what the reader answers, built-in or the entry's own `readEnv`: `__proto__`, `constructor` and `prototype` keys are dropped at every depth.
 - Readers throw envix `InvalidValueError` naming the variable in `keys`, never the value. `readEnvInt` accepts plain decimal integers only; `readEnvNumber` accepts decimals and exponent notation, rejects hex and `Infinity`.
 - `safeReadSchemaFromEnv` collects read failures into `failures` (each `{ path, env, error }`); a `ConfinityError` (a declaration error) still throws. `readSchemaFromEnv` throws the first failure. The source is an envix `IEnvix`; `Config` builds one from a plain record via `toEnvix`.
 
 ### Merge (`mergeSchemaData`)
 
-Schema-aware, lowest precedence first: recurse where the schema declares a section; for an entry, the last source with a defined value wins and is taken whole (arrays and object values are never merged element-wise). Defaults come from `buildSchemaDefaults` (function defaults called per load, array defaults copied).
+Schema-aware, lowest precedence first: recurse where the schema declares a section; for an entry, the last source with a defined value wins and is taken whole (arrays and object values are never merged element-wise). Defaults come from `buildSchemaDefaults` (function defaults called per load; plain objects and arrays copied at every depth, anything else carried by reference).
 
 ## Validation and Completion (`Config.complete`)
 
