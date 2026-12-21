@@ -178,7 +178,7 @@ function splitBoth<T>(options: BothOptions<T>) : [ConfigLoadOptions<T>, ConfigLo
 /**
  * Both twins, so every behaviour is pinned for `load` and `loadSync` alike.
  */
-async function loadBoth(config: Config<App>, options: BothOptions<App> = {}) {
+async function loadBoth<T = App>(config: Config<T>, options: BothOptions<NoInfer<T>> = {}) {
     const [asyncOptions, syncOptions] = splitBoth(options);
     const sync = config.loadSync(syncOptions);
     const async = await config.load(asyncOptions);
@@ -503,7 +503,7 @@ describe('declaration snapshots', () => {
 
         name.default = 'changed';
 
-        expect(config.loadSync({ env: {} }).data.name).toEqual('declared');
+        expect((await loadBoth(config, { env: {} })).data.name).toEqual('declared');
     });
 
     it('should report a literal dotted document key as unknown', async () => {
@@ -918,7 +918,7 @@ describe('combined error', () => {
             }, 
         });
 
-        expect(config.loadSync({ env: { HOST: 'example' } }).data).toEqual({
+        expect((await loadBoth(config, { env: { HOST: 'example' } })).data).toEqual({
             host: 'example',
             url: 'http://example',
         });
@@ -975,7 +975,7 @@ describe('required', () => {
             groups: [], 
         });
 
-        const error = await config.load({ env: { PORT: 'abc' } }).catch((e: unknown) => e) as ConfigError;
+        const error = await failBoth(config, { env: { PORT: 'abc' } });
 
         expect(error.issues.map((issue) => issue.code)).toEqual(['env']);
     });
@@ -1009,7 +1009,7 @@ describe('a throwing `when`', () => {
     });
 
     it('should not replace the issues of a document validation refused', async () => {
-        const error = await config.load({ env: { MODE: 'c' } }).catch((e: unknown) => e) as ConfigError;
+        const error = await failBoth(config, { env: { MODE: 'c' } });
 
         expect(error).toBeInstanceOf(ConfigError);
         expect(error.issues.map((issue) => issue.path)).toEqual(['mode']);
@@ -1127,7 +1127,7 @@ describe('groups', () => {
             groups: [['host', 'user', 'password']], 
         });
 
-        const error = await config.load({ env: { MAIL_USER: 'admin' } }).catch((e: unknown) => e) as ConfigError;
+        const error = await failBoth(config, { env: { MAIL_USER: 'admin' } });
 
         expect(error.issues).toEqual([
             {
@@ -1270,7 +1270,7 @@ describe('*_FILE', () => {
             }, 
         });
 
-        const error = await config.load({ env: { PORT_FILE: 'secret.txt' }, cwd: DATA }).catch((e: unknown) => e) as ConfigError;
+        const error = await failBoth(config, { env: { PORT_FILE: 'secret.txt' }, cwd: DATA });
 
         expect(error.issues[0]?.message).toEqual('The environment variable PORT_FILE must be a number.');
         expect(error.message).not.toContain('file-secret-value');
@@ -1318,11 +1318,11 @@ describe('construction', () => {
         ));
     });
 
-    it('should be constructible from an already declared schema', () => {
+    it('should be constructible from an already declared schema', async () => {
         const schema = defineSchema<{ name: string }>({ name: entry });
         const config = new Config({ schema });
 
-        expect(config.loadSync({ env: {} }).data).toEqual({ name: '' });
+        expect((await loadBoth(config, { env: {} })).data).toEqual({ name: '' });
     });
 });
 
@@ -1368,30 +1368,30 @@ describe('nested sections', () => {
         expect(env.data).toEqual({ port: 4000, db: { host: 'env.example', port: 6000 } });
     });
 
-    it('should derive the path through two levels', () => {
+    it('should derive the path through two levels', async () => {
         const config = defineConfig<{ cache: { redis: { host: string } } }>({ schema: { cache: { redis: { host: string() } } } });
 
-        expect(config.loadSync({ env: {}, ...NESTED }).data).toEqual({ cache: { redis: { host: 'redis.example' } } });
+        expect((await loadBoth(config, { env: {}, ...NESTED })).data).toEqual({ cache: { redis: { host: 'redis.example' } } });
     });
 
-    it('should keep an explicit path', () => {
+    it('should keep an explicit path', async () => {
         const config = defineConfig<{ db: { host: string } }>({ schema: { db: { host: string({ path: 'legacy.host' }) } } });
 
-        expect(config.loadSync({ env: {}, ...NESTED }).data).toEqual({ db: { host: 'legacy.example' } });
+        expect((await loadBoth(config, { env: {}, ...NESTED })).data).toEqual({ db: { host: 'legacy.example' } });
     });
 
-    it('should keep the prefix of a section declared with pathPrefix', () => {
+    it('should keep the prefix of a section declared with pathPrefix', async () => {
         const db = defineSchema<{ host: string }>({ host: string() }, { pathPrefix: 'database' });
         const config = defineConfig<{ db: { host: string } }>({ schema: { db } });
 
-        expect(config.loadSync({ env: {}, ...NESTED }).data).toEqual({ db: { host: 'prefixed.example' } });
+        expect((await loadBoth(config, { env: {}, ...NESTED })).data).toEqual({ db: { host: 'prefixed.example' } });
     });
 
-    it('should read a declared section without pathPrefix under its key', () => {
+    it('should read a declared section without pathPrefix under its key', async () => {
         const db = defineSchema<{ host: string }>({ host: string() });
         const config = defineConfig<{ db: { host: string } }>({ schema: { db } });
 
-        expect(config.loadSync({ env: {}, ...NESTED }).data).toEqual({ db: { host: 'db.example' } });
+        expect((await loadBoth(config, { env: {}, ...NESTED })).data).toEqual({ db: { host: 'db.example' } });
         // the caller's section is not rewritten
         expect(db.host.path).toBeUndefined();
     });
@@ -1422,7 +1422,7 @@ describe('nested sections', () => {
         expect(env.data).toEqual({ db: { host: 'prefixed.example', replica: { host: 'env.example', port: 7000 } } });
     });
 
-    it('should keep the first prefix when a section is declared twice', () => {
+    it('should keep the first prefix when a section is declared twice', async () => {
         type Twice = { host: string, replica: { host: string } };
 
         const section = defineSchema<Twice>({
@@ -1434,10 +1434,10 @@ describe('nested sections', () => {
 
         const config = defineConfig<{ db: Twice }>({ schema: { db: section } });
 
-        expect(config.loadSync({ env: {}, ...NESTED }).data).toEqual({ db: { host: 'prefixed.example', replica: { host: 'replica.example' } } });
+        expect((await loadBoth(config, { env: {}, ...NESTED })).data).toEqual({ db: { host: 'prefixed.example', replica: { host: 'replica.example' } } });
     });
 
-    it('should place a prefixed section two levels deep at its prefix', () => {
+    it('should place a prefixed section two levels deep at its prefix', async () => {
         type Store = { host: string, replica: { host: string } };
         type Deep = { a: { b: { store: Store } } };
 
@@ -1454,16 +1454,16 @@ describe('nested sections', () => {
             }, 
         });
 
-        expect(config.loadSync({ env: {}, ...NESTED }).data).toEqual({ a: { b: { store: { host: 'deep-prefixed.example', replica: { host: 'deep-replica.example' } } } } });
+        expect((await loadBoth(config, { env: {}, ...NESTED })).data).toEqual({ a: { b: { store: { host: 'deep-prefixed.example', replica: { host: 'deep-replica.example' } } } } });
     });
 
-    it('should keep an explicit path inside a section nested in a prefixed one', () => {
+    it('should keep an explicit path inside a section nested in a prefixed one', async () => {
         const config = defineConfig<{ db: { replica: { host: string } } }>({ schema: { db: defineSchema<{ replica: { host: string } }>({ replica: { host: string({ path: 'legacy.host' }) } }, { pathPrefix: 'database' }) } });
 
-        expect(config.loadSync({ env: {}, ...NESTED }).data).toEqual({ db: { replica: { host: 'legacy.example' } } });
+        expect((await loadBoth(config, { env: {}, ...NESTED })).data).toEqual({ db: { replica: { host: 'legacy.example' } } });
     });
 
-    it('should place one section object at every location it is used', () => {
+    it('should place one section object at every location it is used', async () => {
         const section = { host: string() };
 
         const first = defineConfig<{ db: { host: string } }>({ schema: { db: section } });
@@ -1475,9 +1475,9 @@ describe('nested sections', () => {
             }, 
         });
 
-        expect(first.loadSync({ env: {}, ...NESTED }).data).toEqual({ db: { host: 'db.example' } });
-        expect(second.loadSync({ env: {}, ...NESTED }).data).toEqual({ legacy: { host: 'legacy.example' } });
-        expect(both.loadSync({ env: {}, ...NESTED }).data).toEqual({
+        expect((await loadBoth(first, { env: {}, ...NESTED })).data).toEqual({ db: { host: 'db.example' } });
+        expect((await loadBoth(second, { env: {}, ...NESTED })).data).toEqual({ legacy: { host: 'legacy.example' } });
+        expect((await loadBoth(both, { env: {}, ...NESTED })).data).toEqual({
             db: { host: 'db.example' },
             legacy: { host: 'legacy.example' },
         });
@@ -1584,7 +1584,7 @@ describe('nested sections', () => {
         expect(() => defineConfig<{ db: { host: string } }>({ schema: { db: [] as any } })).toThrow(OptionsError);
     });
 
-    it('should not mistake an object-valued entry for a section', () => {
+    it('should not mistake an object-valued entry for a section', async () => {
         type Connection = { host: string };
 
         const connection = {
@@ -1600,7 +1600,7 @@ describe('nested sections', () => {
             }, 
         });
 
-        expect(config.loadSync({ env: {}, ...NESTED }).data).toEqual({
+        expect((await loadBoth(config, { env: {}, ...NESTED })).data).toEqual({
             connection: { host: 'conn.example' },
             db: { connection: { host: 'default.example' } },
         });
@@ -1868,7 +1868,7 @@ describe('keys named like inherited members', () => {
         ]);
     });
 
-    it('should resolve a key named like an inherited member from its own value', () => {
+    it('should resolve a key named like an inherited member from its own value', async () => {
         const config = defineConfig<{ toString: string, label: string }, 'toString'>({
             schema: {
                 toString: {
@@ -1885,12 +1885,12 @@ describe('keys named like inherited members', () => {
             }, 
         });
 
-        expect(config.loadSync({ env: {} }).data).toEqual({ toString: 'resolved', label: 'label:resolved' });
+        expect((await loadBoth(config, { env: {} })).data).toEqual({ toString: 'resolved', label: 'label:resolved' });
     });
 });
 
 describe('JSON Schema default isolation', () => {
-    it('should not let a mutated export change the next load', () => {
+    it('should not let a mutated export change the next load', async () => {
         const config = defineConfig<{ tags: Record<string, string>, list: string[] }>({
             schema: {
                 tags: {
@@ -1911,7 +1911,7 @@ describe('JSON Schema default isolation', () => {
         document.properties.tags!.default.tier = 'mutated';
         document.properties.list!.default.push('mutated');
 
-        expect(config.loadSync({ env: {} }).data).toEqual({ tags: { tier: 'free' }, list: ['a'] });
+        expect((await loadBoth(config, { env: {} })).data).toEqual({ tags: { tier: 'free' }, list: ['a'] });
         expect(config.toJSONSchema({ title: 'app' })).toMatchObject({ properties: { tags: { default: { tier: 'free' } }, list: { default: ['a'] } } });
     });
 });
@@ -2183,7 +2183,7 @@ describe('isSupplied in `when`', () => {
     }
 
     it('should not require the key while its trigger keeps a default', async () => {
-        const result = await loadBoth(createMail() as unknown as Config<App>, { env: {} });
+        const result = await loadBoth(createMail(), { env: {} });
 
         expect(result.data).toEqual({ from: '', smtp: { host: 'localhost', port: 25 } });
     });
