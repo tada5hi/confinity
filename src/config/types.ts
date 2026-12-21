@@ -59,6 +59,24 @@ export type ConfigDocument = {
 };
 
 /**
+ * A config file named with what a bare path cannot say: `required` makes a
+ * file that does not exist an error, not a skip (a path the operator
+ * passed explicitly, say).
+ */
+export type ConfigFile = {
+    /**
+     * Resolved against `cwd`, like a bare path.
+     */
+    path: string,
+    required?: boolean
+};
+
+/**
+ * The files of a load: one or several, each a path or a {@link ConfigFile}.
+ */
+export type ConfigFiles = string | ConfigFile | (string | ConfigFile)[];
+
+/**
  * `T` with every key optional at every depth. An array is one value, so it
  * is given whole.
  */
@@ -81,12 +99,12 @@ export type ConfigLoadBaseOptions<T> = {
     cwd?: string,
     /**
      * The config files, lowest precedence first. One that does not exist is
-     * skipped; one that exists but cannot be accessed or read throws a
-     * `LoadError`.
+     * skipped, unless it is named `{ path, required: true }`; that one, and
+     * one that exists but cannot be accessed or read, throws a `LoadError`.
      *
      * default: none
      */
-    files?: string | string[],
+    files?: ConfigFiles,
     /**
      * Where environment variables are read from: an envix `IEnvix` (an `Envix` instance), or a
      * plain record of them.

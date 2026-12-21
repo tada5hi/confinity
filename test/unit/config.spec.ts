@@ -2223,3 +2223,66 @@ describe('isSupplied in `when`', () => {
         expect((error as Error).message).toContain('"smtp.user"');
     });
 });
+
+describe('a required config file', () => {
+    const missing = path.join(DATA, 'missing.yml');
+
+    async function catchBoth(files: ConfigLoadBaseOptions<App>['files']) : Promise<unknown[]> {
+        const options = {
+            cwd: DATA, 
+            env: {}, 
+            files, 
+        };
+
+        return [
+            catchSync(() => createConfig().loadSync(options)),
+            await createConfig().load(options).catch((error: unknown) => error),
+            catchSync(() => readConfigFilesSync(files ?? [], { cwd: DATA })),
+            await readConfigFiles(files ?? [], { cwd: DATA }).catch((error: unknown) => error),
+        ];
+    }
+
+    it('should throw a LoadError naming the file when it does not exist', async () => {
+        for (const files of [
+            { path: 'missing.yml', required: true },
+            ['base.yml', { path: 'missing.yml', required: true }],
+            [{ path: 'nested.yml/missing.yml', required: true }],
+        ]) {
+            for (const error of await catchBoth(files)) {
+                expect(error).toBeInstanceOf(LoadError);
+                expect((error as LoadError).path).toContain('missing.yml');
+                expect(((error as LoadError).cause as NodeJS.ErrnoException).code).toMatch(/^ENOENT|ENOTDIR$/);
+            }
+        }
+    });
+
+    it('should let required win when the file is named twice', async () => {
+        for (const files of [
+            ['missing.yml', { path: missing, required: true }],
+            [{ path: 'missing.yml', required: true }, './missing.yml'],
+        ]) {
+            for (const error of await catchBoth(files)) {
+                expect(error).toBeInstanceOf(LoadError);
+                expect((error as LoadError).path).toEqual(missing);
+            }
+        }
+    });
+
+    it('should read a required file that exists, in the order given', async () => {
+        const result = await loadBoth(createConfig(), {
+            env: {},
+            files: [{ path: 'base.yml', required: true }, { path: 'missing.yml' }, { path: 'local.json', required: false }],
+        });
+
+        expect(result.files).toEqual([path.join(DATA, 'base.yml'), path.join(DATA, 'local.json')]);
+    });
+
+    it('should refuse an item that names no path', async () => {
+        for (const files of [[{ required: true }], [5], [{ path: '' }], { path: 5 }] as unknown as ConfigLoadBaseOptions<App>['files'][]) {
+            for (const error of await catchBoth(files)) {
+                expect(error).toBeInstanceOf(OptionsError);
+                expect((error as Error).message).toContain('files');
+            }
+        }
+    });
+});
