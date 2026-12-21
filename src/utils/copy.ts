@@ -12,6 +12,13 @@
 const UNSAFE_KEYS : ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
 
 /**
+ * Whether an own key is one {@link sanitize} drops.
+ */
+export function isUnsafeKey(key: string) : boolean {
+    return UNSAFE_KEYS.has(key);
+}
+
+/**
  * An object whose prototype is `null` or `Object.prototype`; arrays,
  * `Date`s, `Map`s and class instances are not.
  */
