@@ -6,6 +6,7 @@
  */
 
 import { Envix, InvalidValueError } from 'envix';
+import type { IEnvix } from 'envix';
 import fs from 'node:fs';
 import os from 'node:os';
 import process from 'node:process';
@@ -165,9 +166,9 @@ type BothOptions<T> = ConfigLoadBaseOptions<T> & {
 
 function splitBoth<T>(options: BothOptions<T>) : [ConfigLoadOptions<T>, ConfigLoadSyncOptions<T>] {
     const {
-        read, 
-        readSync, 
-        ...base 
+        read,
+        readSync,
+        ...base
     } = options;
     const shared = { cwd: DATA, ...base };
 
@@ -361,9 +362,9 @@ describe('files', () => {
     it('should throw a LoadError naming an unparseable file', async () => {
         const config = createConfig();
         const options = {
-            env: {}, 
-            cwd: DATA, 
-            files: ['base.yml', 'broken.json'], 
+            env: {},
+            cwd: DATA,
+            files: ['base.yml', 'broken.json'],
         };
         const file = path.join(DATA, 'broken.json');
 
@@ -474,6 +475,60 @@ describe('files', () => {
             `sync:${path.join(DATA, 'base.yml')}`,
             `async:${path.join(DATA, 'base.yml')}`,
         ]);
+    });
+});
+
+describe('unknown options', () => {
+    it('should refuse an option the declaration or a load does not know', async () => {
+        const options = { files: 'base.yml' } as ConfigOptions;
+
+        expect(() => createConfig(options)).toThrow(new OptionsError(
+            '"files" is not an option of defineConfig; it accepts "groups".',
+        ));
+
+        const config = createConfig();
+        const load = { readSync: () => ({}) } as ConfigLoadBaseOptions<App>;
+
+        expect(() => config.loadSync(load)).toThrow(OptionsError);
+        await expect(config.load(load)).rejects.toThrow(OptionsError);
+    });
+});
+
+describe('load defaults', () => {
+    it('should resolve against process.cwd() and accept any IEnvix', async () => {
+        const config = createConfig();
+        const file = path.relative(process.cwd(), path.join(DATA, 'base.yml'));
+        const env = { read: (key?: string) => (key === 'PORT' ? '6001' : undefined) } as unknown as IEnvix;
+
+        const sync = config.loadSync({ env, files: file });
+        const result = await config.load({ env, files: file });
+
+        expect(result).toEqual(sync);
+        expect(result.files).toEqual([path.join(DATA, 'base.yml')]);
+        expect(result.data.server.port).toEqual(6001);
+    });
+
+    it('should wrap a rejecting or throwing async reader in a LoadError', async () => {
+        const config = createConfig();
+        const file = path.join(DATA, 'base.yml');
+
+        const rejected = await config.load({
+            env: {}, 
+            files: file, 
+            read: () => Promise.reject(new Error('rejected')), 
+        })
+            .catch((error: unknown) => error);
+        const thrown = await config.load({
+            env: {},
+            files: file,
+            read: () => {
+                throw new Error('thrown');
+            },
+        }).catch((error: unknown) => error);
+
+        expect(rejected).toBeInstanceOf(LoadError);
+        expect((rejected as LoadError).path).toEqual(file);
+        expect(thrown).toBeInstanceOf(LoadError);
     });
 });
 
@@ -859,9 +914,9 @@ describe('a throwing `when`', () => {
 
     it('should keep every other missing key when a `when` throws over a refused document', async () => {
         const mixed = defineConfig<{
-            mode: string, 
-            token: string, 
-            secret: string 
+            mode: string,
+            token: string,
+            secret: string
         }, 'token' | 'secret'>({
             mode: {
                 validator: createValidator(z.enum(['a', 'b'])),
@@ -1377,11 +1432,11 @@ describe('nested sections', () => {
         expect(() => defineConfig<{ db: { host: string } }>({
             db: {
                 host: {
-                    validator: 'string', 
-                    description: 'A host.', 
-                    default: 'x', 
-                } as any, 
-            }, 
+                    validator: 'string',
+                    description: 'A host.',
+                    default: 'x',
+                } as any,
+            },
         })).toThrow(new OptionsError(
             'The config key at "db.host" declares a description but no validup validator; set validator.',
         ));
@@ -1593,9 +1648,9 @@ describe('a config file that cannot be accessed', () => {
 
 describe('keys named like inherited members', () => {
     type Inherited = {
-        toString: string, 
-        hasOwnProperty: string, 
-        section: { valueOf: string } 
+        toString: string,
+        hasOwnProperty: string,
+        section: { valueOf: string }
     };
 
     const entry = (defaultValue: string | undefined, extra: Record<string, unknown> = {}) => ({
@@ -1615,9 +1670,9 @@ describe('keys named like inherited members', () => {
         const result = await loadBoth(createInherited() as unknown as Config<App>, { env: {} });
 
         expect(result.data).toEqual({
-            toString: 'configured', 
-            hasOwnProperty: 'own', 
-            section: { valueOf: 'nested' }, 
+            toString: 'configured',
+            hasOwnProperty: 'own',
+            section: { valueOf: 'nested' },
         });
     });
 
@@ -1633,18 +1688,18 @@ describe('keys named like inherited members', () => {
         });
 
         expect(file.data).toEqual({
-            toString: 'from-file', 
-            hasOwnProperty: 'override', 
-            section: { valueOf: 'from-file' }, 
+            toString: 'from-file',
+            hasOwnProperty: 'override',
+            section: { valueOf: 'from-file' },
         });
     });
 
     it('should not take an inherited member for a supplied required key', async () => {
         const config = defineConfig<{ toString: string, section: { valueOf: string } }>({
             toString: entry(undefined, {
-                default: '', 
-                required: true, 
-                env: 'TO_STRING', 
+                default: '',
+                required: true,
+                env: 'TO_STRING',
             }),
             section: { valueOf: entry('', { required: true }) },
         }, { groups: [['toString', 'section.valueOf']] });
@@ -1721,9 +1776,9 @@ describe('result isolation', () => {
         expect(overrides).toEqual({ tags: { tier: 'gold' } });
 
         const second = await loadBoth(config, {
-            env: {}, 
-            files: 'base.yml', 
-            overrides, 
+            env: {},
+            files: 'base.yml',
+            overrides,
         });
 
         expect(second.data.tags).toEqual({ tier: 'gold' });

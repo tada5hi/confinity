@@ -14,7 +14,7 @@ confinity/
 │   │   ├── types.ts        # IConfig, ConfigOptions, ConfigLoadOptions, ConfigLoadSyncOptions, ConfigLoadResult, ConfigDocument, Reader, ReaderSync, DeepPartial
 │   │   ├── copy.ts         # copy: structural copy of plain objects/arrays (cycle-safe), internal
 │   │   ├── prepare.ts      # prepareSchema: plain nested sections + derived paths, internal
-│   │   ├── read.ts         # readConfigFiles / readConfigFilesSync: existing files → documents
+│   │   ├── read.ts         # readConfigFiles / readConfigFilesSync: existing files → documents (public)
 │   │   └── sanitize.ts     # sanitize: strip __proto__/constructor/prototype keys, internal
 │   ├── entry/
 │   │   ├── check.ts        # isSchemaEntryInput
@@ -73,7 +73,7 @@ confinity/
 | `load(options?)`                | public     | Reads existing files (`readConfigFiles`), then `readSources` → `safeRun` → `complete`. |
 | `loadSync(options?)`            | public     | Same with `readConfigFilesSync` and `safeRunSync`.                                       |
 | `toJSONSchema(options)`         | public     | `buildSchemaJSONSchema(this.schema, options)`.                                |
-| `readSources(documents, options)` | protected | Defaults, file values, unknown keys, env (collected failures), overrides, merged. |
+| `readSources(documents, options, cwd)` | protected | Defaults, file values, unknown keys, env (collected failures), overrides, merged. |
 | `complete(sources, result)`     | protected  | Turns validation, required and group findings into issues; throws `ConfigError` or resolves and copies. |
 | `findMissing` / `isSupplied` / `toGroup` / `toInvalidIssue` | protected | Helpers of the above. |
 

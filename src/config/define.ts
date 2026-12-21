@@ -10,8 +10,8 @@ import { Config } from './module';
 import type { ConfigOptions } from './types';
 
 /**
- * Declare a configuration: the schema of its keys, plus where its files are
- * and which keys belong together.
+ * Declare a configuration: the schema of its keys, plus which keys belong
+ * together. Where it is read from is said per load.
  *
  * The object given IS the root schema, and a nested section is a plain
  * object: it is declared here, and an entry in it without a `path` reads

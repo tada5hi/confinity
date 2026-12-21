@@ -131,6 +131,23 @@ function assertDistinctPaths(keys: ConfigKey[]) : void {
     }
 }
 
+const CONFIG_OPTION_KEYS = ['groups'];
+
+const LOAD_OPTION_KEYS = ['cwd', 'files', 'env', 'overrides', 'read'];
+
+/**
+ * An option the function does not know is refused rather than ignored: a
+ * `files` given to the declaration, or a `readSync` given to a load, would
+ * otherwise leave the config quietly reading no file at all.
+ */
+function assertOptionKeys(options: object, allowed: string[], target: string) : void {
+    for (const key of Object.keys(options)) {
+        if (!allowed.includes(key)) {
+            throw new OptionsError(`"${key}" is not an option of ${target}; it accepts ${allowed.map((item) => `"${item}"`).join(', ')}.`);
+        }
+    }
+}
+
 function describeKey(key: ConfigKey) : Pick<ConfigIssue, 'path' | 'env'> {
     return key.entry.env ? { path: key.path, env: key.entry.env } : { path: key.path };
 }
@@ -201,8 +218,8 @@ function flattenIssues(issues: Issue[], output: Issue[] = []) : Issue[] {
 }
 
 /**
- * A configuration: a schema, the files it is read from and the rules that
- * span keys. {@link Config.load} (or {@link Config.loadSync}) layers the
+ * A configuration: a schema and the rules that span keys. The files, the
+ * working directory and the reader belong to a load. {@link Config.load} (or {@link Config.loadSync}) layers the
  * sources, lowest precedence first (defaults, files in the order given, the
  * environment, overrides), validates the merged document and resolves its
  * derived keys.
@@ -226,6 +243,8 @@ export class Config<T> implements IConfig<T> {
     protected readonly container : Container;
 
     constructor(schema: SchemaInput<T>, options: ConfigOptions = {}) {
+        assertOptionKeys(options, CONFIG_OPTION_KEYS, 'defineConfig');
+
         this.schema = prepareSchema(schema);
         this.keys = collectKeys(this.schema);
 
@@ -243,6 +262,8 @@ export class Config<T> implements IConfig<T> {
     }
 
     async load(options: ConfigLoadOptions<T> = {}) : Promise<ConfigLoadResult<T>> {
+        assertOptionKeys(options, LOAD_OPTION_KEYS, 'load');
+
         const cwd = options.cwd ?? process.cwd();
         const documents = await readConfigFiles(options.files ?? [], { cwd, read: options.read });
         const sources = this.readSources(documents, options, cwd);
@@ -251,6 +272,8 @@ export class Config<T> implements IConfig<T> {
     }
 
     loadSync(options: ConfigLoadSyncOptions<T> = {}) : ConfigLoadResult<T> {
+        assertOptionKeys(options, LOAD_OPTION_KEYS, 'loadSync');
+
         const cwd = options.cwd ?? process.cwd();
         const documents = readConfigFilesSync(options.files ?? [], { cwd, read: options.read });
         const sources = this.readSources(documents, options, cwd);

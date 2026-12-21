@@ -141,7 +141,7 @@ data.port; // → number, from PORT, else app.local.yml, else app.yml, else 3000
 | `files`       | The absolute paths of the files that contributed, in order. A file that does not exist is skipped and absent here. |
 | `unknownKeys` | Document paths the files hold that no key claims, each once, e.g. a key at a retired location. |
 
-`loadSync()` does the same synchronously; it needs synchronous validators (an async one makes it throw validup's `RunSyncViolationError`). Both take the same options, everything about one run:
+`loadSync()` does the same synchronously; it needs synchronous validators (an async one makes it throw validup's `RunSyncViolationError`). Both take the same options, everything about one run; only `read` differs (an async `Reader` on `load()`, a `ReaderSync` on `loadSync()`). An option neither knows throws an `OptionsError`:
 
 ```typescript
 const result = config.loadSync({
@@ -155,7 +155,7 @@ const result = config.loadSync({
 |-------------|------------------------------------|-----------------------|-----------------------------------------------------------------------------|
 | `files`     | `string \| string[]`               | none                  | Config files, lowest precedence first. Relative paths resolve against `cwd`. |
 | `cwd`       | `string`                           | `process.cwd()`       | Base directory for relative config files and `*_FILE` paths.               |
-| `env`       | `IEnvix` \| `Record<string, string>` | the process environment | Where environment variables are read from.                               |
+| `env`       | `IEnvix` \| `Record<string, string \| undefined>` | the process environment | Where environment variables are read from.                               |
 | `overrides` | `DeepPartial<T>`                   | none                  | Values set in code, shaped like the config.                                 |
 | `read`      | `Reader` / `ReaderSync`            | locter's              | Parses a file: async on `load()`, synchronous on `loadSync()`.              |
 
@@ -178,7 +178,7 @@ const result = config.loadSync({
 
 `ConfigOptions`, the second argument, holds what spans keys: `groups` (`string[][]`), keys set all together or not at all, by document path; see [Groups](#-groups). Files, the working directory and the reader belong to a load, not to the declaration.
 
-A declaration that can never work throws an `OptionsError` in `defineConfig`: an `env` no reader can be inferred for, `envFile` without `env`, a group path the config does not declare, a group of fewer than two paths.
+A declaration that can never work throws an `OptionsError` in `defineConfig`: an option other than `groups`, an `env` no reader can be inferred for, `envFile` without `env`, a group path the config does not declare, a group of fewer than two paths.
 
 ## 🧩 Nested Sections
 

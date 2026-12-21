@@ -41,30 +41,6 @@ export type ConfigDocument = {
     data: Record<string, unknown>
 };
 
-export type ConfigFilesOptions = {
-    /**
-     * The directory a relative file path is resolved against.
-     *
-     * default: process.cwd()
-     */
-    cwd?: string,
-    /**
-     * default: locter's `read`
-     */
-    read?: Reader
-};
-
-export type ConfigFilesSyncOptions = {
-    /**
-     * default: process.cwd()
-     */
-    cwd?: string,
-    /**
-     * default: locter's `readSync`
-     */
-    read?: ReaderSync
-};
-
 /**
  * `T` with every key optional at every depth. An array is one value, so it
  * is given whole.
@@ -120,6 +96,14 @@ export type ConfigLoadSyncOptions<T> = ConfigLoadBaseOptions<T> & {
      */
     read?: ReaderSync
 };
+
+/**
+ * The options of `readConfigFiles` / `readConfigFilesSync`: the file part of
+ * a load.
+ */
+export type ConfigFilesOptions = Pick<ConfigLoadOptions<unknown>, 'cwd' | 'read'>;
+
+export type ConfigFilesSyncOptions = Pick<ConfigLoadSyncOptions<unknown>, 'cwd' | 'read'>;
 
 export type ConfigLoadResult<T> = {
     data: T,

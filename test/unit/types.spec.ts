@@ -70,9 +70,9 @@ function declarations() {
     defineConfig<App>({
         name: text,
         port: {
-            ...count, 
-            env: 'PORT', 
-            readEnv: readEnvString, 
+            ...count,
+            env: 'PORT',
+            readEnv: readEnvString,
         },
     });
 
@@ -88,9 +88,9 @@ function declarations() {
     defineConfig<App>({ name: text, port: count }, { files: 'x' });
 
     void config.load({
-        files: 'x', 
-        cwd: '.', 
-        read: async () => ({}), 
+        files: 'x',
+        cwd: '.',
+        read: async () => ({}),
     });
     config.loadSync({ read: () => ({}) });
 
