@@ -54,6 +54,41 @@ export type ConfigOptions = {
 };
 
 /**
+ * A config file that was read and holds an object.
+ */
+export type ConfigDocument = {
+    /**
+     * The absolute path of the file.
+     */
+    file: string,
+    data: Record<string, unknown>
+};
+
+export type ConfigFilesOptions = {
+    /**
+     * The directory a relative file path is resolved against.
+     *
+     * default: process.cwd()
+     */
+    cwd?: string,
+    /**
+     * default: locter's `read`
+     */
+    read?: Reader
+};
+
+export type ConfigFilesSyncOptions = {
+    /**
+     * default: process.cwd()
+     */
+    cwd?: string,
+    /**
+     * default: locter's `readSync`
+     */
+    read?: ReaderSync
+};
+
+/**
  * `T` with every key optional at every depth. An array is one value, so it
  * is given whole.
  */

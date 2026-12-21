@@ -36,7 +36,7 @@ npm run lint           # eslint (flat config, incl. agent-doc rules)  (lint:fix 
 
 One entry point, `src/index.ts`, re-exporting `config/`, `entry/`, `errors/`, `json-schema/`, `schema/`, `source/` and `validation/`:
 
-- `defineConfig<T, D, E>(schema, options?)` / `Config` — the configuration: `load`, `loadSync`, `toJSONSchema`, `schema`
+- `defineConfig<T, D, E>(schema, options?)` / `Config` — the configuration: `load`, `loadSync`, `toJSONSchema`, `schema`; `readConfigFiles` / `readConfigFilesSync` are its file step on its own
 - `defineSchema<T, D, E>(schema, { pathPrefix? })` — declares a section for the bare passes, or places one elsewhere than under its key; `SCHEMA_SYMBOL` is its marker
 - `ConfinityError` + `ConfigError` (carries `issues: ConfigIssue[]`) / `OptionsError` / `LoadError`
 - The env readers (`readEnvString`, `readEnvInt`, `readEnvNumber`, `readEnvBool`, `readEnvBoolStrict`, `readEnvArray`, `readEnvJSON`, `readEnvBoolOrString`, `readEnvRaw`) and the single-key functions (`readSchemaEntryFromEnv`, `resolveSchemaEnvReader`, `resolveSchemaEnvNames`, `assertSchemaEntryEnv`, `isSchemaEntryInput`)

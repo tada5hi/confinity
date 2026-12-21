@@ -29,6 +29,8 @@ import {
     defineConfig,
     defineSchema,
     findSchemaRequiredMissing,
+    readConfigFiles,
+    readConfigFilesSync,
     readEnvJSON,
     readSchemaEntryFromEnv,
     readSchemaFromEnv,
@@ -439,6 +441,41 @@ describe('files', () => {
             `sync:${path.join(DATA, 'base.yml')}`,
             `async:${path.join(DATA, 'base.yml')}`,
         ]);
+    });
+});
+
+describe('readConfigFiles', () => {
+    it('should answer the whole document of every existing file, in order', async () => {
+        const files = ['missing.yml', 'base.yml', 'scalar.yml', 'module.mjs', 'base.yml'];
+
+        const sync = readConfigFilesSync(files, { cwd: DATA });
+        const documents = await readConfigFiles(files, { cwd: DATA });
+
+        expect(documents).toEqual(sync);
+        expect(documents.map((document) => document.file)).toEqual([
+            path.join(DATA, 'base.yml'),
+            path.join(DATA, 'module.mjs'),
+        ]);
+        expect(documents[0]?.data.server).toMatchObject({ port: 4000 });
+        expect(Object.keys(documents[1]?.data ?? {})).not.toContain('default');
+    });
+
+    it('should accept one file and a custom reader', async () => {
+        const file = path.join(DATA, 'base.yml');
+
+        expect(readConfigFilesSync('base.yml', { cwd: DATA, read: () => ({ a: 1 }) }))
+            .toEqual([{ file, data: { a: 1 } }]);
+        await expect(readConfigFiles('base.yml', { cwd: DATA, read: async () => ({ a: 1 }) }))
+            .resolves.toEqual([{ file, data: { a: 1 } }]);
+    });
+
+    it('should strip prototype-reaching keys and throw a LoadError for a broken file', async () => {
+        const [document] = readConfigFilesSync('proto.json', { cwd: DATA });
+
+        expect(Object.hasOwn(document?.data ?? {}, '__proto__')).toBe(false);
+
+        expect(() => readConfigFilesSync('broken.json', { cwd: DATA })).toThrow(LoadError);
+        await expect(readConfigFiles('broken.json', { cwd: DATA })).rejects.toThrow(LoadError);
     });
 });
 

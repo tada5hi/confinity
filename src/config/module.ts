@@ -6,17 +6,14 @@
  */
 
 import { Envix, InvalidValueError, envix } from 'envix';
-import { isModuleRecord, read, readSync } from 'locter';
-import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import { types } from 'node:util';
 import { Container, isObject } from 'validup';
 import type { Result, ValidupError } from 'validup';
 import { isSchemaEntryInput } from '../entry/check';
 import { assertSchemaEntryEnv } from '../entry/env';
 import type { ConfigIssue } from '../errors';
-import { ConfigError, LoadError, OptionsError } from '../errors';
+import { ConfigError, OptionsError } from '../errors';
 import { buildSchemaJSONSchema } from '../json-schema/module';
 import type {
     SchemaEntryInput,
@@ -34,8 +31,10 @@ import { mountSchema } from '../validation/module';
 import { findRequiredMissing } from '../validation/required';
 import { copy } from './copy';
 import { prepareSchema } from './prepare';
+import { readConfigFiles, readConfigFilesSync } from './read';
 import { sanitize } from './sanitize';
 import type {
+    ConfigDocument,
     ConfigJSONSchemaOptions,
     ConfigLoadOptions,
     ConfigLoadResult,
@@ -55,14 +54,6 @@ type ConfigKey = {
     keys: string[],
     path: string,
     entry: SchemaEntryInput<any, any>
-};
-
-/**
- * A config file that was read and holds an object.
- */
-type ConfigDocument = {
-    file: string,
-    data: Record<string, unknown>
 };
 
 /**
@@ -102,37 +93,6 @@ function collectKeys<T>(
     }
 
     return output;
-}
-
-/**
- * A file that does not exist (or whose parent is not a directory) is
- * skipped; any other failure to reach it, a directory the process cannot
- * traverse for one, is an error naming the file rather than a silent skip.
- */
-function toMissing(file: string, error: unknown) : false {
-    const code = isObject(error) ? error.code : undefined;
-
-    if (code === 'ENOENT' || code === 'ENOTDIR') {
-        return false;
-    }
-
-    throw new LoadError(file, { cause: error });
-}
-
-function existsSync(file: string) : boolean {
-    try {
-        fs.accessSync(file);
-
-        return true;
-    } catch (error) {
-        return toMissing(file, error);
-    }
-}
-
-function isThenable(value: unknown) : value is PromiseLike<unknown> {
-    return (typeof value === 'object' || typeof value === 'function') &&
-        value !== null &&
-        typeof (value as { then?: unknown }).then === 'function';
 }
 
 /**
@@ -267,9 +227,9 @@ export class Config<T> implements IConfig<T> {
 
     protected readonly keys : ConfigKey[];
 
-    protected readonly read : Reader;
+    protected readonly read : Reader | undefined;
 
-    protected readonly readSync : ReaderSync;
+    protected readonly readSync : ReaderSync | undefined;
 
     protected readonly container : Container;
 
@@ -281,8 +241,8 @@ export class Config<T> implements IConfig<T> {
 
         this.files = [...new Set(files.map((file) => path.resolve(this.cwd, file)))];
 
-        this.read = options.read ?? ((filePath) => read(filePath));
-        this.readSync = options.readSync ?? ((filePath) => readSync(filePath));
+        this.read = options.read;
+        this.readSync = options.readSync;
 
         this.keys = collectKeys(this.schema);
 
@@ -300,30 +260,14 @@ export class Config<T> implements IConfig<T> {
     }
 
     async load(options: ConfigLoadOptions<T> = {}) : Promise<ConfigLoadResult<T>> {
-        const documents : ConfigDocument[] = [];
-
-        for (const file of this.files) {
-            const exists = await fs.promises.access(file).then(() => true, (error: unknown) => toMissing(file, error));
-
-            if (exists) {
-                this.addDocument(documents, file, await this.readFile(file, this.read));
-            }
-        }
-
+        const documents = await readConfigFiles(this.files, { read: this.read });
         const sources = this.readSources(documents, options);
 
         return this.complete(sources, await this.container.safeRun(sources.merged));
     }
 
     loadSync(options: ConfigLoadOptions<T> = {}) : ConfigLoadResult<T> {
-        const documents : ConfigDocument[] = [];
-
-        for (const file of this.files) {
-            if (existsSync(file)) {
-                this.addDocument(documents, file, this.readFile(file, this.readSync, true));
-            }
-        }
-
+        const documents = readConfigFilesSync(this.files, { read: this.readSync });
         const sources = this.readSources(documents, options);
 
         return this.complete(sources, this.container.safeRunSync(sources.merged));
@@ -358,58 +302,6 @@ export class Config<T> implements IConfig<T> {
 
             return key;
         });
-    }
-
-    /**
-     * Run a reader over an existing file, wrapping what it throws (or what
-     * its promise rejects with) in a `LoadError` that names the file.
-     *
-     * A synchronous reader that answers a promise anyway (an async function
-     * is assignable to `ReaderSync`) is refused with a `LoadError` rather
-     * than read as an empty document; its promise is given a handler, so a
-     * later rejection is not reported as unhandled.
-     */
-    protected readFile<R>(file: string, reader: (filePath: string) => R, sync = false) : R {
-        let raw : R;
-
-        try {
-            raw = reader(file);
-        } catch (cause) {
-            throw new LoadError(file, { cause });
-        }
-
-        if (!isThenable(raw)) {
-            return raw;
-        }
-
-        if (sync) {
-            raw.then(undefined, () => undefined);
-
-            throw new LoadError(file, { cause: new Error('The synchronous reader returned a promise; readSync must return the parsed file.') });
-        }
-
-        return Promise.resolve(raw).catch((cause: unknown) => {
-            throw new LoadError(file, { cause });
-        }) as R;
-    }
-
-    /**
-     * Keep what a reader returned as a document, if it holds one: a module's
-     * default export is unwrapped, anything that is not an object is skipped,
-     * and prototype-reaching keys are stripped.
-     *
-     * A module is told by locter's brand or by being a module namespace
-     * (which is what locter's `readSync` answers for an ES module), never by
-     * the presence of a `default` key: a data file may spell one itself.
-     */
-    protected addDocument(documents: ConfigDocument[], file: string, raw: unknown) : void {
-        const data : unknown = isModuleRecord(raw) || types.isModuleNamespaceObject(raw) ?
-            (raw as Record<string, unknown>).default :
-            raw;
-
-        if (isObject(data)) {
-            documents.push({ file, data: sanitize(data) });
-        }
     }
 
     /**

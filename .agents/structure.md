@@ -11,9 +11,10 @@ confinity/
 │   ├── config/
 │   │   ├── define.ts       # defineConfig: declares the root schema, returns a Config
 │   │   ├── module.ts       # Config implements IConfig: load / loadSync / toJSONSchema
-│   │   ├── types.ts        # IConfig, ConfigOptions, ConfigLoadOptions, ConfigLoadResult, Reader, ReaderSync, DeepPartial
+│   │   ├── types.ts        # IConfig, ConfigOptions, ConfigLoadOptions, ConfigLoadResult, ConfigDocument, Reader, ReaderSync, DeepPartial
 │   │   ├── copy.ts         # copy: structural copy of plain objects/arrays (cycle-safe), internal
 │   │   ├── prepare.ts      # prepareSchema: plain nested sections + derived paths, internal
+│   │   ├── read.ts         # readConfigFiles / readConfigFilesSync: existing files → documents
 │   │   └── sanitize.ts     # sanitize: strip __proto__/constructor/prototype keys, internal
 │   ├── entry/
 │   │   ├── check.ts        # isSchemaEntryInput
@@ -69,11 +70,9 @@ confinity/
 | Member                          | Visibility | Role                                                                          |
 |---------------------------------|------------|-------------------------------------------------------------------------------|
 | `constructor(schema, options?)` | public     | Prepares the schema (`prepareSchema`), resolves `cwd`/`files`/readers, collects the keys, asserts every env declaration, checks `groups`, mounts the validators. Throws `OptionsError`. |
-| `load(options?)`                | public     | Reads existing files (async reader), then `readSources` → `safeRun` → `complete`. |
-| `loadSync(options?)`            | public     | Same with `readSync` and `safeRunSync`.                                       |
+| `load(options?)`                | public     | Reads existing files (`readConfigFiles`), then `readSources` → `safeRun` → `complete`. |
+| `loadSync(options?)`            | public     | Same with `readConfigFilesSync` and `safeRunSync`.                                       |
 | `toJSONSchema(options)`         | public     | `buildSchemaJSONSchema(this.schema, options)`.                                |
-| `readFile(file, reader)`        | protected  | Runs a reader, wrapping a throw or rejection in `LoadError`.                  |
-| `addDocument(documents, file, raw)` | protected | Unwraps a module default, skips non-objects, sanitizes.                   |
 | `readSources(documents, options)` | protected | Defaults, file values, unknown keys, env (collected failures), overrides, merged. |
 | `complete(sources, result)`     | protected  | Turns validation, required and group findings into issues; throws `ConfigError` or resolves and copies. |
 | `findMissing` / `isSupplied` / `toGroup` / `toInvalidIssue` | protected | Helpers of the above. |

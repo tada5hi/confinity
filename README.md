@@ -279,6 +279,14 @@ const read: Reader = async (filePath) => JSON.parse(await readFile(filePath, 'ut
 const readSync: ReaderSync = (filePath) => JSON.parse(readFileSync(filePath, 'utf8'));
 ```
 
+`readConfigFiles` / `readConfigFilesSync` are that file step on its own, for a caller that needs the whole document and not only the keys a schema declares (to hand a section to another tool, say). They follow the same rules and answer one `{ file, data }` per file that exists and holds an object:
+
+```typescript
+import { readConfigFiles } from 'confinity';
+
+const documents = await readConfigFiles(['app.yml', 'app.local.yml'], { cwd, read });
+```
+
 ## 🌱 Environment Variables
 
 An entry with `env` is read through its `readEnv`. Without one, the reader is inferred from the JSON Schema `type` the validator describes (validup's `describe()`). A nullable type (`type: [T, 'null']`, or `anyOf` of one typed branch and `{ type: 'null' }`) infers the reader of `T`, since a variable never yields `null`:

@@ -27,11 +27,12 @@ An **entry** is an object with a `validator` (a validup `Validator` descriptor, 
 
 ## Sources
 
-### Files (`Config.load` → `readFile` → `addDocument`, then `readSchemaFromFileTree`)
+### Files (`readConfigFiles[Sync]`, then `readSchemaFromFileTree`)
 
+- `Config.load` / `loadSync` call the exported `readConfigFiles` / `readConfigFilesSync` (`src/config/read.ts`), which answer one `ConfigDocument` (`{ file, data }`) per file holding an object.
 - `options.files` are resolved against `cwd`, deduplicated, kept in order. A file that does not exist (`ENOENT`, or `ENOTDIR` for a parent that is a file) is skipped and absent from `result.files`; any other `fs.promises.access` / `fs.accessSync` failure (e.g. `EACCES`) throws `LoadError` with the fs error as `cause`.
-- The reader (`read` / `readSync`, default locter's) runs through `readFile`, which wraps a throw or a rejection in `LoadError(path, { cause })`.
-- `addDocument` unwraps a module's `default` export when the value is a locter module record or a module namespace object (never because a `default` key exists), skips anything that is not an object, and `sanitize`s it.
+- The reader (`read` / `readSync`, default locter's) is wrapped: a throw or a rejection becomes `LoadError(path, { cause })`, and so does a synchronous reader answering a promise.
+- A module's `default` export is unwrapped `default` export when the value is a locter module record or a module namespace object (never because a `default` key exists); anything that is not an object is skipped, and the document is `sanitize`d.
 - `readSchemaFromFileTree` reads each entry at its path (own properties only); a section the document does not spell stays absent. `findUnknownSchemaPaths` lists document paths no entry claims, walking no deeper than the schema and ignoring `x-` keys.
 
 ### Environment (`safeReadSchemaFromEnv` → `readSchemaEntryFromEnv`)
