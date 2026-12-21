@@ -469,6 +469,12 @@ describe('findUnknownSchemaPaths', () => {
         }, SCHEMA)).toEqual([]);
     });
 
+    it('should not report a prototype-reaching key of a tree the caller parsed', () => {
+        const tree = JSON.parse('{"__proto__":{"a":1},"constructor":1,"server":{"core":{"prototype":{},"typo":1}}}');
+
+        expect(findUnknownSchemaPaths(tree, SCHEMA)).toEqual(['server.core.typo']);
+    });
+
     it('should report a whole section no entry reaches', () => {
         expect(findUnknownSchemaPaths({ client: { adminConsole: { port: 3000 } } }, SCHEMA)).toEqual(['client']);
     });

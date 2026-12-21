@@ -7,7 +7,7 @@
 
 import type { SchemaInput } from '../schema/types';
 import { indexSchema, visitSchema } from '../schema/walk';
-import { sanitize } from '../utils/copy';
+import { isUnsafeKey, sanitize } from '../utils/copy';
 
 function isRecord(value: unknown) : value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -102,7 +102,8 @@ function readTree<T>(
  * an object (a logger setup, middleware options) contributes its own path, not
  * its contents. A key prefixed `x-` is the established extension convention
  * for a document meant to be read by more than one tool, so it is never
- * reported.
+ * reported. Neither is a prototype-reaching key (`__proto__`, `constructor`,
+ * `prototype`), which every read of a document drops.
  */
 export function findUnknownSchemaPaths<T>(
     tree: unknown,
@@ -138,7 +139,8 @@ export function findUnknownSchemaPaths<T>(
             // a literal dotted key is never what a path addresses
             const addressable = !name.includes('.');
 
-            if ((addressable && claimed.has(path)) || name.startsWith('x-')) {
+            // never read (every read strips them), so there is nothing to report
+            if ((addressable && claimed.has(path)) || name.startsWith('x-') || isUnsafeKey(name)) {
                 continue;
             }
 
