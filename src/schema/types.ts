@@ -34,7 +34,9 @@ export type SchemaRequiredContext = Pick<SchemaResolveContext, 'get'> & {
      * Whether a source (a file, the environment, an override) supplied the
      * key at this absolute document path, or any key below it, so a section
      * is asked for by its location (`isSupplied('smtp')`). A default never
-     * counts, which `get` cannot tell: it answers the merged value. A path
+     * counts, which `get` cannot tell: it answers the merged value. Like
+     * `get`, it takes the path in the document, which is not the key's
+     * place in the config when a `path` or a `pathPrefix` moved it. A path
      * the schema does not reach throws an `OptionsError`.
      */
     isSupplied: (path: string) => boolean

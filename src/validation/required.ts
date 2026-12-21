@@ -6,7 +6,7 @@
  */
 
 import { NotSetError } from 'envix';
-import { OptionsError } from '../errors';
+import { ConfinityError, OptionsError } from '../errors';
 import type {
     SchemaInput,
     SchemaRequiredContext,
@@ -22,7 +22,9 @@ import { createSchemaPresence } from './presence';
 
 /**
  * Whether a `when` asks for its key. With `skipFailedWhen`, a `when` that
- * throws drops only its own key's check.
+ * throws drops only its own key's check, unless what it threw is
+ * confinity's own error: an undeclared path or a resolve cycle is wrong
+ * with the declaration, whatever the document holds.
  */
 function isRequiredWhen(
     when: (ctx: SchemaRequiredContext) => boolean,
@@ -35,7 +37,11 @@ function isRequiredWhen(
 
     try {
         return when(ctx);
-    } catch {
+    } catch (error) {
+        if (error instanceof ConfinityError) {
+            throw error;
+        }
+
         return false;
     }
 }

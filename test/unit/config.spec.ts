@@ -2216,11 +2216,19 @@ describe('isSupplied in `when`', () => {
         ]);
     });
 
-    it('should refuse a path the config does not declare', () => {
-        const error = catchSync(() => createMail('smtp.user').loadSync({ env: {} }));
+    it('should refuse a path the config does not declare, over a refused document too', async () => {
+        const config = createMail('smtp.user');
 
-        expect(error).toBeInstanceOf(OptionsError);
-        expect((error as Error).message).toContain('"smtp.user"');
+        for (const host of ['localhost', 5]) {
+            const options = { env: {}, overrides: { smtp: { host: host as string } } };
+            const sync = catchSync(() => config.loadSync(options));
+            const async = await config.load(options).catch((error: unknown) => error);
+
+            for (const error of [sync, async]) {
+                expect(error).toBeInstanceOf(OptionsError);
+                expect((error as Error).message).toContain('"smtp.user"');
+            }
+        }
     });
 });
 
@@ -2278,7 +2286,14 @@ describe('a required config file', () => {
     });
 
     it('should refuse an item that names no path', async () => {
-        for (const files of [[{ required: true }], [5], [{ path: '' }], { path: 5 }] as unknown as ConfigLoadBaseOptions<App>['files'][]) {
+        for (const files of [
+            [{ required: true }],
+            [5],
+            [{ path: '' }],
+            { path: 5 },
+            { path: 'missing.yml', required: 'yes' },
+            [{ path: 'missing.yml', requried: true }],
+        ] as unknown as ConfigLoadBaseOptions<App>['files'][]) {
             for (const error of await catchBoth(files)) {
                 expect(error).toBeInstanceOf(OptionsError);
                 expect((error as Error).message).toContain('files');
