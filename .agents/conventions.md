@@ -73,7 +73,7 @@ The commit `type` drives the next release version — release-please reads the h
 
 ## Release Process
 
-- Automated via **release-please** (`release-please-config.json`, `.release-please-manifest.json`), run by `.github/workflows/release.yml` on push to `master`; publishing is handled by `tada5hi/monoship`.
+- Automated via **release-please** (`release-please-config.json`, `.release-please-manifest.json`), run by `.github/workflows/release.yml` on push to `master`; publishing is handled by `tada5hi/monoship` through npm trusted publishing (GitHub Actions OIDC, `id-token: write`); the workflow passes no npm token.
 - `release-please-config.json` uses `release-type: node`, `include-v-in-tag: true` (tags look like `v1.0.0`), and `bump-minor-pre-major: true`.
 - Version bumps are computed from the commit history (Conventional Commit types).
 - Do not hand-edit `version` in `package.json`, `CHANGELOG.md`, or `.release-please-manifest.json` — release-please manages them via its release PR.
