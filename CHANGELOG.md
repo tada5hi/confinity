@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.1](https://github.com/tada5hi/confinity/compare/v3.1.0...v3.1.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* rename the when of required to condition ([40204eb](https://github.com/tada5hi/confinity/commit/40204eb1ca59a775588f830e8b2e24b44800e541))
+
 ## [3.1.0](https://github.com/tada5hi/confinity/compare/v3.0.0...v3.1.0) (2026-12-21)
 
 
