@@ -6,6 +6,7 @@
  */
 
 export * from './base';
-export * from './element';
+export * from './config';
 export * from './load';
 export * from './options';
+export * from './types';

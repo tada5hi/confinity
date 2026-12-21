@@ -2,7 +2,7 @@
     "name": "confinity",
     "version": "2.0.1",
     "type": "module",
-    "description": "Load & merge configuration across a multi-package application.",
+    "description": "Declare a typed configuration once; load and validate it from files, environment variables and overrides.",
     "author": {
         "name": "Peter Placzek",
         "email": "contact@tada5hi.net",
@@ -26,7 +26,7 @@
         "dist"
     ],
     "engines": {
-        "node": ">=22.0.0"
+        "node": ">=24.0.0"
     },
     "scripts": {
         "build": "tsdown",
@@ -41,17 +41,18 @@
         "config",
         "configuration",
         "config-loader",
-        "config-file",
-        "settings",
-        "deep-merge",
-        "dotted-path",
-        "multi-package",
-        "monorepo",
+        "config-schema",
+        "env",
+        "environment-variables",
+        "conf",
+        "secrets",
+        "validation",
+        "validup",
+        "json-schema",
         "esm",
         "typescript",
-        "conf",
-        "json",
-        "yaml"
+        "yaml",
+        "json"
     ],
     "publishConfig": {
         "access": "public"
@@ -62,9 +63,9 @@
     },
     "homepage": "https://github.com/tada5hi/confinity#readme",
     "dependencies": {
+        "envix": "^2.1.0",
         "locter": "^4.4.0",
-        "pathtrace": "^2.2.3",
-        "smob": "^1.6.2"
+        "validup": "^3.1.0"
     },
     "devEngines": {
         "runtime": {
@@ -77,12 +78,14 @@
         "@tada5hi/eslint-config": "^3.3.1",
         "@tada5hi/tsconfig": "^0.7.2",
         "@types/node": "^24.0.0",
+        "@validup/zod": "^3.0.1",
         "@vitest/coverage-v8": "^5.1.2",
         "eslint": "^10.16.0",
         "husky": "^9.1.7",
         "tsdown": "^0.23.8",
         "typescript": "^6.0.3",
         "typescript-eslint": "^8.74.0",
-        "vitest": "^5.1.0"
+        "vitest": "^5.1.0",
+        "zod": "^4.6.7"
     }
 }

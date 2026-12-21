@@ -1,0 +1,4 @@
+app:
+  a: from-app
+  sub:
+    b: from-app-sub

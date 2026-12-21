@@ -1,0 +1,40 @@
+/*
+ * Copyright (c) 2026.
+ * Author Peter Placzek (tada5hi)
+ * For the full copyright and license information,
+ * view the LICENSE file that was distributed with this source code.
+ */
+
+import { isObject } from 'validup';
+import { OptionsError } from '../errors';
+import { SCHEMA_SYMBOL } from './constants';
+import type { SchemaInput } from './types';
+
+/**
+ * A schema value is one key's entry or a nested schema, and nothing else.
+ * Every pass refuses a third thing with this error rather than skipping it,
+ * since a skipped section would be missing from the environment read, the
+ * file read, the defaults and the validator mounts alike, without a sign.
+ */
+export function assertSchemaValue(key: string) : never {
+    throw new OptionsError(
+        `The config key "${key}" is neither an entry nor a schema. ` +
+        'An entry declares a validup `validator` and a `description`; a nested schema ' +
+        'has to be declared with defineSchema().',
+    );
+}
+
+/**
+ * A nested SCHEMA rather than one key's entry.
+ *
+ * Decided by the declaration {@link defineSchema} leaves behind, never
+ * by shape: a config key whose VALUE is an object (a database, redis or smtp
+ * connection) is an entry, and no walk over it can tell the two apart
+ * without guessing.
+ */
+export function isSchemaInput(input: unknown): input is SchemaInput<any> {
+    // an identity check, not a validation: the declaration is what makes the
+    // object a schema, so there is nothing to re-derive by walking it
+    return isObject(input) &&
+        (input as Record<symbol, unknown>)[SCHEMA_SYMBOL] === true;
+}
