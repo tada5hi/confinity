@@ -217,7 +217,7 @@ function readRawValue(
  * raw value, parsed by the same reader. Setting both variables, or naming a
  * file that cannot be read, throws envix's `InvalidValueError`.
  *
- * An entry declaring `blank: 'reject'` refuses a set but blank (empty or
+ * An entry declaring `rejectEmpty: true` refuses a set but blank (empty or
  * whitespace-only) value instead, with envix's `InvalidValueError` naming
  * the variable in `keys`, before its reader runs.
  *
@@ -242,7 +242,7 @@ export function readSchemaEntryFromEnv<T, K extends keyof T>(
         return undefined;
     }
 
-    if (entry.blank === 'reject' && raw.value.trim().length === 0) {
+    if (entry.rejectEmpty && raw.value.trim().length === 0) {
         throw new InvalidValueError({
             message: raw.file ?
                 `The file "${raw.file}" named by the environment variable ${raw.name} is blank.` :

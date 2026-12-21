@@ -40,13 +40,6 @@ export type SchemaEntryRequired = true | {
 };
 
 /**
- * What a set but blank (empty or whitespace-only) environment variable means:
- * `skip` (the default) leaves the key to the lower layers, `reject` fails the
- * environment read naming the variable.
- */
-export type SchemaEntryBlank = 'skip' | 'reject';
-
-/**
  * The source data {@link assertSchemaRequired} checks a required key's
  * presence in: what `readSchemaFromEnv` and `readSchemaFromFileTree` returned,
  * and the overrides a caller passed in code. Only the sources given count, so
@@ -126,7 +119,12 @@ export type SchemaEntry<
      * {@link assertSchemaRequired}.
      */
     required?: SchemaEntryRequired,
-    blank?: SchemaEntryBlank,
+    /**
+     * Fail the environment read, naming the variable, when it is set but
+     * empty or whitespace-only. By default such a variable counts as not
+     * set and the key is left to the lower sources.
+     */
+    rejectEmpty?: boolean,
     /**
      * Also read the key from the file `<env>_FILE` names (a mounted secret),
      * see `readSchemaEntryFromEnv`. Needs an `env`.
@@ -186,7 +184,7 @@ export type SchemaEntryInput<T, K extends keyof T> = {
     readEnv?: SchemaEnvReader,
     resolve?: SchemaEntryResolver<T[K]>,
     required?: SchemaEntryRequired,
-    blank?: SchemaEntryBlank,
+    rejectEmpty?: boolean,
     envFile?: boolean
 };
 

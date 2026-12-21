@@ -172,7 +172,7 @@ const result = config.loadSync({
 | `env`         | `string`                                  | The environment variable the key is read from.                              |
 | `readEnv`     | `(raw, name) => unknown`                  | Parses the variable. Inferred from the validator when absent; needs `env`. |
 | `envFile`     | `boolean`                                 | Also read the value from the file `<env>_FILE` names. Needs `env`.         |
-| `blank`       | `'skip'` \| `'reject'`                    | A set but blank variable is skipped (default) or reported.                  |
+| `rejectEmpty` | `boolean`                                 | Report a variable that is set but empty or whitespace-only. Default: it counts as not set. |
 | `resolve`     | `({ value, get }) => T[K]`                | Derives the value after the sources merged.                                 |
 | `required`    | `true` \| `{ when: ({ get }) => boolean }` | A source must supply the key (always, or when `when` answers `true`).      |
 
@@ -314,7 +314,7 @@ Anything else (a bare validator function, no `type`, a list of types, an object 
 | `readEnvBoolOrString` | A boolean word as a boolean, anything else as the string.                          |
 | `readEnvRaw`          | The untrimmed string.                                                              |
 
-Every reader skips an empty value, so the key keeps what a lower source gave it; all but `readEnvString` and `readEnvBoolOrString` skip a whitespace-only one too. With `blank: 'reject'`, a set but blank (empty or whitespace-only) variable is reported instead, before its reader runs. A reader's message names the variable and never the value.
+Every reader skips an empty value, so the key keeps what a lower source gave it; all but `readEnvString` and `readEnvBoolOrString` skip a whitespace-only one too. With `rejectEmpty: true`, a set but blank (empty or whitespace-only) variable is reported instead, before its reader runs. A reader's message names the variable and never the value.
 
 A custom `readEnv` reports a bad value by throwing envix's `InvalidValueError` (`import { InvalidValueError } from 'envix'`), with a message that names the variable but not the value; `ConfigError` repeats that message. Any other error a reader throws shows up as `The environment variable <NAME> could not be read.`, since its message might quote the value. A `ConfinityError` thrown by a reader is not collected; it propagates.
 
@@ -326,7 +326,7 @@ An entry with `envFile: true` also answers to `<env>_FILE`. Set and not blank, i
 DB_PASSWORD_FILE=/run/secrets/db_password node server.mjs
 ```
 
-Setting both `DB_PASSWORD` and `DB_PASSWORD_FILE` (neither blank), or naming a file that cannot be read, is reported, and so is a blank file under `blank: 'reject'`. A value read from a file counts as supplied for `required` and groups.
+Setting both `DB_PASSWORD` and `DB_PASSWORD_FILE` (neither blank), or naming a file that cannot be read, is reported, and so is a blank file under `rejectEmpty: true`. A value read from a file counts as supplied for `required` and groups.
 
 ## 🧮 Derived Keys: `resolve`
 

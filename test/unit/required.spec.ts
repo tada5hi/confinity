@@ -61,7 +61,7 @@ function createSchema() {
             default: 'system',
             env: 'CLIENT_ID',
             readEnv: readEnvString,
-            blank: 'reject',
+            rejectEmpty: true,
             required: { when: ({ get }) => get('env') === 'production' },
         },
         clientSecret: {
@@ -78,7 +78,7 @@ function createSchema() {
             default: 3000,
             env: 'PORT',
             readEnv: readEnvInt,
-            blank: 'reject',
+            rejectEmpty: true,
         },
         listener,
     });
@@ -183,7 +183,7 @@ describe('assertSchemaRequired', () => {
     });
 });
 
-describe('blank: reject', () => {
+describe('rejectEmpty', () => {
     it('should refuse an empty variable naming it', () => {
         const error = catchError(() => readSchemaFromEnv(createSchema(), createSource({ CLIENT_ID: '' })));
 

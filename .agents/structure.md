@@ -28,7 +28,7 @@ confinity/
 │   │   ├── check.ts        # isSchemaInput; assertSchemaValue (internal)
 │   │   ├── constants.ts    # SCHEMA_SYMBOL; SCHEMA_PREFIX_SYMBOL (internal)
 │   │   ├── define.ts       # defineSchema (+ pathPrefix)
-│   │   └── types.ts        # Schema, SchemaEntry, SchemaInput, SchemaEntryInput, resolver/required/blank types
+│   │   └── types.ts        # Schema, SchemaEntry, SchemaInput, SchemaEntryInput, resolver/required types
 │   ├── source/
 │   │   ├── defaults.ts     # buildSchemaDefaults
 │   │   ├── env.ts          # readSchemaFromEnv / safeReadSchemaFromEnv
@@ -58,7 +58,7 @@ confinity/
 | Module            | Owns                                                                                              |
 |-------------------|---------------------------------------------------------------------------------------------------|
 | `src/config/`     | The configuration object: file reading, source layering, validation run, issue collection, the result copy. |
-| `src/entry/`      | One key: what an entry is, its env variable names, its reader (explicit or inferred) and its env read (incl. `*_FILE`, `blank`). |
+| `src/entry/`      | One key: what an entry is, its env variable names, its reader (explicit or inferred) and its env read (incl. `*_FILE`, `rejectEmpty`). |
 | `src/schema/`     | What a schema is: the declaration shapes, `defineSchema`, and telling a section from an entry. |
 | `src/source/`     | Where values come from, one pass per source, plus the schema-aware merge and the `resolve` pass. |
 | `src/validation/` | Mounting validators onto a validup `Container`, and the `required` check.                       |

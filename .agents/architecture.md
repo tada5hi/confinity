@@ -18,7 +18,7 @@ Every pass is also an exported function over a `SchemaInput`, so a caller can la
 
 ## Entries and Sections
 
-An **entry** is an object with a `validator` (a validup `Validator` descriptor, i.e. `{ run, describe? }` checked by `isValidator`, or a bare `ValidatorFn`) and a string `description`. Optional fields: `default` (value or function), `path`, `env`, `readEnv`, `envFile`, `blank`, `resolve`, `required`.
+An **entry** is an object with a `validator` (a validup `Validator` descriptor, i.e. `{ run, describe? }` checked by `isValidator`, or a bare `ValidatorFn`) and a string `description`. Optional fields: `default` (value or function), `path`, `env`, `readEnv`, `envFile`, `rejectEmpty`, `resolve`, `required`.
 
 - **Typing.** `Schema<T, D, E>` maps every key of `T` (`-?`, so optional keys too) to an entry or, for a plain-object value, a nested `Schema`. `default` is required unless the key is in `D`, which names root keys only (a nested key declares `default: undefined` with a type admitting `undefined`). The validator is bound to `T[K]`. `readEnv` without `env` is a type error; `env` without `readEnv` is fine (the reader is inferred). `SchemaInput` / `SchemaEntryInput` are the loose shapes every pass accepts.
 - **Sections for the passes are declared.** `defineSchema` defines a non-enumerable, configurable `SCHEMA_SYMBOL` (`Symbol.for('confinity.schema')`) property; `isSchemaInput` checks only that. A spread drops it. A value that is neither entry nor declared section throws `OptionsError` via `assertSchemaValue` in every pass.
@@ -39,7 +39,7 @@ An **entry** is an object with a `validator` (a validup `Validator` descriptor, 
 
 - The reader is `entry.readEnv`, else `resolveSchemaEnvReader` maps the JSON Schema `type` of `validator.describe({})` (guarded by try/catch in `describeSchemaEntry`): `string` → `readEnvString`, `integer` → `readEnvInt`, `number` → `readEnvNumber`, `boolean` → `readEnvBoolStrict`. A nullable form (`type: [T, 'null']`, or `anyOf` of exactly one typed branch and `{ type: 'null' }`) maps as `T`; anything else infers nothing. An `env` with no reader, or `envFile` with no `env`, throws `OptionsError` (`assertSchemaEntryEnv`, called for every key in the `Config` constructor and again per read).
 - `envFile: true` also reads `<env>_FILE`: set and not blank, it names a file (relative to `cwd`) whose content, minus one trailing `\n` / `\r\n`, is the raw value. Both variables set (non-blank), or an unreadable file, throw envix `InvalidValueError`.
-- `blank: 'reject'` refuses a set but blank raw value before the reader runs (naming the variable, or the file named by `X_FILE`). Otherwise every reader answers `undefined` for an empty value and the key falls through to lower sources.
+- `rejectEmpty: true` refuses a set but blank raw value before the reader runs (naming the variable, or the file named by `X_FILE`). Otherwise every reader answers `undefined` for an empty value and the key falls through to lower sources.
 - Readers throw envix `InvalidValueError` naming the variable in `keys`, never the value. `readEnvInt` accepts plain decimal integers only; `readEnvNumber` accepts decimals and exponent notation, rejects hex and `Infinity`.
 - `safeReadSchemaFromEnv` collects read failures into `failures` (each `{ path, env, error }`); a `ConfinityError` (a declaration error) still throws. `readSchemaFromEnv` throws the first failure. The source is an envix `IEnvix`; `Config` builds one from a plain record via `toEnvix`.
 

@@ -1127,7 +1127,7 @@ describe('*_FILE', () => {
                 default: '',
                 env: 'SECRET',
                 envFile: true,
-                blank: 'reject',
+                rejectEmpty: true,
             },
         });
 
