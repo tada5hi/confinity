@@ -2147,3 +2147,79 @@ describe('env declaration helpers', () => {
         expect(() => readSchemaEntryFromEnv(entry)).toThrow(OptionsError);
     });
 });
+
+describe('isSupplied in `when`', () => {
+    type Mail = {
+        from: string,
+        smtp: { host: string, port: number }
+    };
+
+    function createMail(path: string = 'smtp') {
+        return defineConfig<Mail>({
+            schema: {
+                from: {
+                    validator: createValidator(z.string()),
+                    description: 'The sender.',
+                    default: '',
+                    env: 'MAIL_FROM',
+                    required: { when: ({ isSupplied }) => isSupplied(path) },
+                },
+                smtp: {
+                    host: {
+                        validator: createValidator(z.string()),
+                        description: 'The host.',
+                        default: 'localhost',
+                        env: 'SMTP_HOST',
+                    },
+                    port: {
+                        validator: createValidator(z.number().int()),
+                        description: 'The port.',
+                        default: 25,
+                        env: 'SMTP_PORT',
+                    },
+                },
+            },
+        });
+    }
+
+    it('should not require the key while its trigger keeps a default', async () => {
+        const result = await loadBoth(createMail() as unknown as Config<App>, { env: {} });
+
+        expect(result.data).toEqual({ from: '', smtp: { host: 'localhost', port: 25 } });
+    });
+
+    it('should require the key once a source supplied any key of the section', async () => {
+        for (const options of [
+            { env: { SMTP_PORT: '587' } },
+            { env: {}, overrides: { smtp: { host: 'localhost' } } },
+            { env: {}, files: 'smtp.yml' },
+        ]) {
+            const error = await failBoth(createMail(), options);
+
+            expect(error.issues).toEqual([
+                {
+                    path: 'from',
+                    env: 'MAIL_FROM',
+                    code: 'required',
+                    message: 'is required but not set.',
+                },
+            ]);
+        }
+    });
+
+    it('should take a set but unreadable variable for supplied', async () => {
+        const error = await failBoth(createMail('smtp.port'), { env: { SMTP_PORT: 'abc' } });
+
+        expect(error.issues.map((issue) => [issue.path, issue.code])).toEqual([
+            ['smtp.port', 'env'],
+            ['from', 'required'],
+        ]);
+    });
+
+    it('should refuse a path the config does not declare', () => {
+        const error = catchSync(() => createMail('smtp.user').loadSync({ env: {} }));
+
+        expect(error).toBeInstanceOf(OptionsError);
+        expect((error as Error).message).toContain('"smtp.user"');
+    });
+});
