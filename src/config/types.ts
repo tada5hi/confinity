@@ -98,7 +98,10 @@ export type DeepPartial<T> = T extends readonly unknown[] ?
         { [K in keyof T]?: DeepPartial<T[K]> } :
         T;
 
-export type ConfigLoadOptions<T> = {
+/**
+ * What `load` and `loadSync` share. Each adds its own `read`.
+ */
+export type ConfigLoadBaseOptions<T> = {
     /**
      * Replaces the `cwd` the config was defined with, for this load: the
      * directory its files and `*_FILE` secrets are resolved against.
@@ -120,6 +123,20 @@ export type ConfigLoadOptions<T> = {
      * Values set in code, shaped like the config. The highest precedence.
      */
     overrides?: DeepPartial<T>
+};
+
+export type ConfigLoadOptions<T> = ConfigLoadBaseOptions<T> & {
+    /**
+     * Replaces the `read` the config was defined with, for this load.
+     */
+    read?: Reader
+};
+
+export type ConfigLoadSyncOptions<T> = ConfigLoadBaseOptions<T> & {
+    /**
+     * Replaces the `readSync` the config was defined with, for this load.
+     */
+    read?: ReaderSync
 };
 
 export type ConfigLoadResult<T> = {
@@ -151,7 +168,7 @@ export interface IConfig<T> {
      * Synchronous twin of {@link IConfig.load}. A validator that answers a
      * promise makes it throw validup's `RunSyncViolationError`.
      */
-    loadSync(options?: ConfigLoadOptions<T>): ConfigLoadResult<T>;
+    loadSync(options?: ConfigLoadSyncOptions<T>): ConfigLoadResult<T>;
 
     /**
      * The JSON Schema (draft 2020-12) document of the configuration file.

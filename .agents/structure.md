@@ -11,7 +11,7 @@ confinity/
 │   ├── config/
 │   │   ├── define.ts       # defineConfig: declares the root schema, returns a Config
 │   │   ├── module.ts       # Config implements IConfig: load / loadSync / toJSONSchema
-│   │   ├── types.ts        # IConfig, ConfigOptions, ConfigLoadOptions, ConfigLoadResult, ConfigDocument, Reader, ReaderSync, DeepPartial
+│   │   ├── types.ts        # IConfig, ConfigOptions, ConfigLoadOptions, ConfigLoadSyncOptions, ConfigLoadResult, ConfigDocument, Reader, ReaderSync, DeepPartial
 │   │   ├── copy.ts         # copy: structural copy of plain objects/arrays (cycle-safe), internal
 │   │   ├── prepare.ts      # prepareSchema: plain nested sections + derived paths, internal
 │   │   ├── read.ts         # readConfigFiles / readConfigFilesSync: existing files → documents

@@ -141,7 +141,7 @@ data.port; // → number, from PORT, else app.local.yml, else app.yml, else 3000
 | `files`       | The absolute paths of the files that contributed, in order. A file that does not exist is skipped and absent here. |
 | `unknownKeys` | Document paths the files hold that no key claims, each once, e.g. a key at a retired location. |
 
-`loadSync()` does the same synchronously; it needs synchronous validators (an async one makes it throw validup's `RunSyncViolationError`). Both accept `{ env, overrides }` (and `files` / `cwd`, see [Config Files](#-config-files)):
+`loadSync()` does the same synchronously; it needs synchronous validators (an async one makes it throw validup's `RunSyncViolationError`). Both accept `{ env, overrides }` (and `files` / `cwd` / `read`, see [Config Files](#-config-files)):
 
 ```typescript
 const result = config.loadSync({
@@ -268,7 +268,7 @@ Files are parsed by [locter](https://github.com/tada5hi/locter): `.json`, `.yml`
 
 A file is read at each key's `path`; `unknownKeys` lists everything else it holds, walking no deeper than the schema does. A key starting with `x-` is never reported, so a file can carry extension keys for other tools.
 
-`load` / `loadSync` also take `files` and `cwd`, for a path only known at run time (a `--config` flag). They replace what the config was defined with for that call; `files` is never appended to the defined list:
+`load` / `loadSync` also take `files`, `cwd` and `read`, for what is only known at run time (a `--config` flag). They replace what the config was defined with for that call; `files` is never appended to the defined list. `read` is an async `Reader` on `load` and a `ReaderSync` on `loadSync`:
 
 ```typescript
 const { data } = await config.load({ files: argv.config });

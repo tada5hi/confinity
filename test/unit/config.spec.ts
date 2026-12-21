@@ -19,7 +19,7 @@ import {
 import { createValidator } from '@validup/zod';
 import { ValidupError } from 'validup';
 import { z } from 'zod';
-import type { ConfigLoadOptions, ConfigOptions } from '../../src';
+import type { ConfigLoadBaseOptions, ConfigLoadOptions, ConfigOptions } from '../../src';
 import {
     Config,
     ConfigError,
@@ -151,7 +151,7 @@ function catchSync(fn: () => unknown) : unknown {
 /**
  * Both twins, so every behaviour is pinned for `load` and `loadSync` alike.
  */
-async function loadBoth(config: Config<App>, options: ConfigLoadOptions<App> = {}) {
+async function loadBoth(config: Config<App>, options: ConfigLoadBaseOptions<App> = {}) {
     const sync = config.loadSync(options);
     const async = await config.load(options);
 
@@ -160,7 +160,7 @@ async function loadBoth(config: Config<App>, options: ConfigLoadOptions<App> = {
     return async;
 }
 
-async function failBoth<T = App>(config: Config<T>, options: ConfigLoadOptions<T> = {}) : Promise<ConfigError> {
+async function failBoth<T = App>(config: Config<T>, options: ConfigLoadBaseOptions<T> = {}) : Promise<ConfigError> {
     let sync : unknown;
 
     try {
@@ -469,6 +469,23 @@ describe('files and cwd per load', () => {
 
         expect(result.files).toEqual([path.join(DATA, 'base.yml')]);
         expect(result.data.server.port).toEqual(4000);
+    });
+});
+
+describe('read per load', () => {
+    it('should replace the reader the config was defined with', async () => {
+        const config = createConfig({
+            files: ['base.yml'],
+            read: async () => ({ server: { port: 1 } }),
+            readSync: () => ({ server: { port: 1 } }),
+        });
+
+        const result = await config.load({ env: {}, read: async () => ({ server: { port: 5001 } }) });
+        const sync = config.loadSync({ env: {}, read: () => ({ server: { port: 5002 } }) });
+
+        expect(result.data.server.port).toEqual(5001);
+        expect(sync.data.server.port).toEqual(5002);
+        expect(config.loadSync({ env: {} }).data.server.port).toEqual(1);
     });
 });
 

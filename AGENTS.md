@@ -41,7 +41,7 @@ One entry point, `src/index.ts`, re-exporting `config/`, `entry/`, `errors/`, `j
 - `ConfinityError` + `ConfigError` (carries `issues: ConfigIssue[]`) / `OptionsError` / `LoadError`
 - The env readers (`readEnvString`, `readEnvInt`, `readEnvNumber`, `readEnvBool`, `readEnvBoolStrict`, `readEnvArray`, `readEnvJSON`, `readEnvBoolOrString`, `readEnvRaw`) and the single-key functions (`readSchemaEntryFromEnv`, `resolveSchemaEnvReader`, `resolveSchemaEnvNames`, `assertSchemaEntryEnv`, `isSchemaEntryInput`)
 - The whole-schema passes (`buildSchemaDefaults`, `readSchemaFromFileTree`, `findUnknownSchemaPaths`, `readSchemaFromEnv`, `safeReadSchemaFromEnv`, `mergeSchemaData`, `resolveSchemaData`, `mountSchema`, `findSchemaRequiredMissing`, `assertSchemaRequired`, `buildSchemaJSONSchema`) and the section guard `isSchemaInput`
-- Types: `Schema`, `SchemaEntry`, `SchemaInput`, `SchemaEntryInput`, `ConfigOptions`, `ConfigLoadOptions`, `ConfigLoadResult`, `Reader`, `ReaderSync`, `IConfig`, …
+- Types: `Schema`, `SchemaEntry`, `SchemaInput`, `SchemaEntryInput`, `ConfigOptions`, `ConfigLoadOptions`, `ConfigLoadSyncOptions`, `ConfigLoadResult`, `Reader`, `ReaderSync`, `IConfig`, …
 
 ### Invariants worth not breaking
 

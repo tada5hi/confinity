@@ -35,8 +35,10 @@ import { sanitize } from './sanitize';
 import type {
     ConfigDocument,
     ConfigJSONSchemaOptions,
+    ConfigLoadBaseOptions,
     ConfigLoadOptions,
     ConfigLoadResult,
+    ConfigLoadSyncOptions,
     ConfigOptions,
     IConfig,
     Reader,
@@ -151,7 +153,7 @@ function hasValueAt(data: unknown, keys: string[]) : boolean {
     return typeof node !== 'undefined';
 }
 
-function toEnvix(input: ConfigLoadOptions<unknown>['env']) : Envix {
+function toEnvix(input: ConfigLoadBaseOptions<unknown>['env']) : Envix {
     if (!input) {
         return envix;
     }
@@ -258,15 +260,15 @@ export class Config<T> implements IConfig<T> {
 
     async load(options: ConfigLoadOptions<T> = {}) : Promise<ConfigLoadResult<T>> {
         const cwd = options.cwd ?? this.cwd;
-        const documents = await readConfigFiles(options.files ?? this.files, { cwd, read: this.read });
+        const documents = await readConfigFiles(options.files ?? this.files, { cwd, read: options.read ?? this.read });
         const sources = this.readSources(documents, options, cwd);
 
         return this.complete(sources, await this.container.safeRun(sources.merged));
     }
 
-    loadSync(options: ConfigLoadOptions<T> = {}) : ConfigLoadResult<T> {
+    loadSync(options: ConfigLoadSyncOptions<T> = {}) : ConfigLoadResult<T> {
         const cwd = options.cwd ?? this.cwd;
-        const documents = readConfigFilesSync(options.files ?? this.files, { cwd, read: this.readSync });
+        const documents = readConfigFilesSync(options.files ?? this.files, { cwd, read: options.read ?? this.readSync });
         const sources = this.readSources(documents, options, cwd);
 
         return this.complete(sources, this.container.safeRunSync(sources.merged));
@@ -312,7 +314,7 @@ export class Config<T> implements IConfig<T> {
      */
     protected readSources(
         documents: ConfigDocument[],
-        options: ConfigLoadOptions<T>,
+        options: ConfigLoadBaseOptions<T>,
         cwd: string = this.cwd,
     ) : ConfigSources<T> {
         // copied, so a validator or resolver mutating a value it was handed
