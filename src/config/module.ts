@@ -53,7 +53,7 @@ type ConfigSources<T> = {
     unknownKeys: string[]
 };
 
-const CONFIG_OPTION_KEYS = ['schema', 'groups'];
+const CONFIG_OPTION_KEYS = ['schema', 'groups', 'rejectEmpty'];
 
 const LOAD_OPTION_KEYS = ['cwd', 'files', 'env', 'overrides', 'read'];
 
@@ -149,12 +149,16 @@ export class Config<T> implements IConfig<T> {
 
     constructor(options: ConfigOptions<T>) {
         if (!isObject(options) || !isObject(options.schema)) {
-            throw new OptionsError('defineConfig takes one object holding the "schema" (and optionally "groups").');
+            throw new OptionsError('defineConfig takes one object holding the "schema" (and optionally "groups" and "rejectEmpty").');
         }
 
         assertOptionKeys(options, CONFIG_OPTION_KEYS, 'defineConfig');
 
-        this.schema = prepareSchema(options.schema);
+        if (typeof options.rejectEmpty !== 'undefined' && typeof options.rejectEmpty !== 'boolean') {
+            throw new OptionsError('The "rejectEmpty" option of defineConfig is a boolean.');
+        }
+
+        this.schema = prepareSchema(options.schema, { rejectEmpty: options.rejectEmpty });
         this.keys = indexSchema(this.schema);
 
         for (const key of this.keys) {
