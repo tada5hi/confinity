@@ -32,7 +32,15 @@ export type ConfigOptions<T> = {
      * them by absolute document path. Only a file, the environment and the
      * overrides set a key; a default does not.
      */
-    groups?: string[][]
+    groups?: string[][],
+    /**
+     * What `rejectEmpty` is for an entry that reads a variable and does not
+     * say itself: with `true`, a set but blank variable is an error for the
+     * whole config, and an entry opts out with `rejectEmpty: false`.
+     *
+     * default: false
+     */
+    rejectEmpty?: boolean
 };
 
 /**

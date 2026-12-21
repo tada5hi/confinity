@@ -558,7 +558,7 @@ describe('unknown options', () => {
         };
 
         expect(() => new Config(schema as unknown as ConfigOptions<{ name: string }>)).toThrow(new OptionsError(
-            'defineConfig takes one object holding the "schema" (and optionally "groups").',
+            'defineConfig takes one object holding the "schema" (and optionally "groups" and "rejectEmpty").',
         ));
         expect(() => new Config(undefined as unknown as ConfigOptions<{ name: string }>)).toThrow(OptionsError);
     });
@@ -567,7 +567,7 @@ describe('unknown options', () => {
         const options = { files: 'base.yml' } as Omit<ConfigOptions<App>, 'schema'>;
 
         expect(() => createConfig(options)).toThrow(new OptionsError(
-            '"files" is not an option of defineConfig; it accepts "schema", "groups".',
+            '"files" is not an option of defineConfig; it accepts "schema", "groups", "rejectEmpty".',
         ));
 
         const config = createConfig();
@@ -2284,5 +2284,107 @@ describe('a required config file', () => {
                 expect((error as Error).message).toContain('files');
             }
         }
+    });
+});
+
+describe('a rejectEmpty default', () => {
+    type Service = {
+        name: string,
+        label: string,
+        plain: string,
+        db: { user: string }
+    };
+
+    function createService(rejectEmpty?: unknown) {
+        return defineConfig<Service>({
+            schema: {
+                name: {
+                    validator: createValidator(z.string()),
+                    description: 'The name.',
+                    default: 'service',
+                    env: 'NAME',
+                },
+                label: {
+                    validator: createValidator(z.string()),
+                    description: 'A label that may be blank.',
+                    default: 'none',
+                    env: 'LABEL',
+                    rejectEmpty: false,
+                },
+                plain: {
+                    validator: createValidator(z.string()),
+                    description: 'A key without a variable.',
+                    default: '',
+                },
+                db: {
+                    user: {
+                        validator: createValidator(z.string()),
+                        description: 'The user.',
+                        default: 'root',
+                        env: 'DB_USER',
+                    },
+                },
+            },
+            ...(typeof rejectEmpty === 'undefined' ? {} : { rejectEmpty: rejectEmpty as boolean }),
+        });
+    }
+
+    const blank = {
+        NAME: '',
+        LABEL: ' ',
+        DB_USER: '  ',
+    };
+
+    it('should refuse a blank variable of every entry that does not opt out', async () => {
+        const error = await failBoth(createService(true), { env: blank });
+
+        expect(error.issues).toEqual([
+            {
+                path: 'name',
+                env: 'NAME',
+                code: 'env',
+                message: 'The environment variable NAME is set but blank.',
+            },
+            {
+                path: 'db.user',
+                env: 'DB_USER',
+                code: 'env',
+                message: 'The environment variable DB_USER is set but blank.',
+            },
+        ]);
+    });
+
+    it('should state the default on the prepared entries that read a variable', () => {
+        const schema = createService(true).schema as Record<string, any>;
+
+        expect(schema.name.rejectEmpty).toBe(true);
+        expect(schema.db.user.rejectEmpty).toBe(true);
+        expect(schema.label.rejectEmpty).toBe(false);
+        expect(Object.hasOwn(schema.plain, 'rejectEmpty')).toBe(false);
+    });
+
+    it('should leave a blank variable to the lower sources without it', () => {
+        for (const config of [createService(), createService(false)]) {
+            expect(config.loadSync({
+                env: {
+                    NAME: '', 
+                    LABEL: '', 
+                    DB_USER: '', 
+                }, 
+            }).data).toEqual({
+                name: 'service',
+                label: 'none',
+                plain: '',
+                db: { user: 'root' },
+            });
+            expect(Object.hasOwn(config.schema.name, 'rejectEmpty')).toBe(false);
+        }
+    });
+
+    it('should refuse a default that is not a boolean', () => {
+        const error = catchSync(() => createService('yes'));
+
+        expect(error).toBeInstanceOf(OptionsError);
+        expect((error as Error).message).toContain('rejectEmpty');
     });
 });

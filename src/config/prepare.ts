@@ -44,6 +44,14 @@ function assertNotHalfEntry(value: Record<string, unknown>, location: string) : 
     }
 }
 
+type PrepareOptions = {
+    /**
+     * Stamped as `rejectEmpty: true` on every entry that reads a variable
+     * and does not spell `rejectEmpty` itself.
+     */
+    rejectEmpty?: boolean
+};
+
 /**
  * The schema `defineConfig` works with: every plain object that is not an
  * entry is a section, declared whether or not the caller declared it, and
@@ -54,11 +62,15 @@ function assertNotHalfEntry(value: Record<string, unknown>, location: string) : 
  * plain section inside it reads from `<prefix>.<key>`; that includes the
  * root, when it was declared with one.
  *
+ * With `options.rejectEmpty`, an entry that reads a variable and does not
+ * say whether a blank one is an error is stamped `rejectEmpty: true`.
+ *
  * Entries and sections are copied where they are stamped, never written
  * into, so one section object can be placed at several locations.
  */
 export function prepareSchema<T>(
     input: SchemaInput<T>,
+    options: PrepareOptions = {},
     parents: string[] = readPrefix(input) ?? [],
 ) : SchemaInput<T> {
     const output : Record<string, unknown> = {};
@@ -68,9 +80,15 @@ export function prepareSchema<T>(
         const location = keys.join('.');
 
         if (isSchemaEntryInput(value)) {
-            output[key] = parents.length > 0 && !value.path ?
+            const entry : Record<string, unknown> = parents.length > 0 && !value.path ?
                 { ...value, path: location } :
                 { ...value };
+
+            if (options.rejectEmpty && value.env && typeof value.rejectEmpty === 'undefined') {
+                entry.rejectEmpty = true;
+            }
+
+            output[key] = entry;
 
             continue;
         }
@@ -85,7 +103,7 @@ export function prepareSchema<T>(
         assertNotHalfEntry(value, location);
 
         // a section declared with a pathPrefix places what it nests there
-        output[key] = prepareSchema<any>(value as SchemaInput<any>, readPrefix(value) ?? keys);
+        output[key] = prepareSchema<any>(value as SchemaInput<any>, options, readPrefix(value) ?? keys);
     }
 
     return defineSchema(output as any) as SchemaInput<T>;
