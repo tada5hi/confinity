@@ -14,7 +14,7 @@ import { createValidator } from '@validup/zod';
 import { z } from 'zod';
 import type { SchemaInput } from '../../src';
 import { OptionsError, defineSchema } from '../../src';
-import { collectSchemaKeys, indexSchema, visitSchema } from '../../src/schema/walk';
+import { indexSchema, visitSchema } from '../../src/schema/walk';
 
 const text = (extra: Record<string, unknown> = {}) => ({
     validator: createValidator(z.string()),
@@ -71,7 +71,7 @@ describe('visitSchema', () => {
     });
 });
 
-describe('collectSchemaKeys', () => {
+describe('indexSchema', () => {
     it('should list every entry with its value keys and document path', () => {
         const schema = {
             a: text(),
@@ -81,24 +81,13 @@ describe('collectSchemaKeys', () => {
             }, { pathPrefix: 'server' }),
         } as unknown as SchemaInput<any>;
 
-        expect(collectSchemaKeys(schema).map(({ keys, path }) => ({ keys, path }))).toEqual([
+        expect(indexSchema(schema).map(({ keys, path }) => ({ keys, path }))).toEqual([
             { keys: ['a'], path: 'a' },
             { keys: ['s', 'b'], path: 'server.b' },
             { keys: ['s', 't', 'c'], path: 'deep.c' },
         ]);
     });
 
-    it('should not check for collisions', () => {
-        const schema = {
-            a: text({ path: 'shared' }),
-            b: text({ path: 'shared' }),
-        } as unknown as SchemaInput<any>;
-
-        expect(collectSchemaKeys(schema)).toHaveLength(2);
-    });
-});
-
-describe('indexSchema', () => {
     it('should refuse two keys claiming one path', () => {
         const schema = {
             a: text({ path: 'shared' }),

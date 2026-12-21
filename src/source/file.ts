@@ -5,13 +5,10 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { isObject } from 'validup';
 import type { SchemaInput } from '../schema/types';
 import { indexSchema, visitSchema } from '../schema/walk';
 import { isUnsafeKey, sanitize } from '../utils/copy';
-
-function isRecord(value: unknown) : value is Record<string, unknown> {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /**
  * Own properties only, so a `constructor` or `__proto__` segment cannot walk
@@ -21,7 +18,7 @@ function readTreePath(tree: Record<string, unknown>, path: string) : unknown {
     let node : unknown = tree;
 
     for (const segment of path.split('.')) {
-        if (!isRecord(node) || !Object.hasOwn(node, segment)) {
+        if (!isObject(node) || !Object.hasOwn(node, segment)) {
             return undefined;
         }
 
@@ -52,7 +49,7 @@ export function readSchemaFromFileTree<T>(
 ) : Partial<T> {
     indexSchema(schema);
 
-    if (!isRecord(tree)) {
+    if (!isObject(tree)) {
         return {};
     }
 
@@ -111,7 +108,7 @@ export function findUnknownSchemaPaths<T>(
 ) : string[] {
     const keys = indexSchema(schema);
 
-    if (!isRecord(tree)) {
+    if (!isObject(tree)) {
         return [];
     }
 
@@ -144,7 +141,7 @@ export function findUnknownSchemaPaths<T>(
                 continue;
             }
 
-            if (addressable && traversed.has(path) && isRecord(value)) {
+            if (addressable && traversed.has(path) && isObject(value)) {
                 walk(value, path);
 
                 continue;
