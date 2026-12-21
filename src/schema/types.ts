@@ -43,12 +43,12 @@ export type SchemaRequiredContext = Pick<SchemaResolveContext, 'get'> & {
 };
 
 /**
- * `true` requires the key unconditionally; `when` decides per document, over
+ * `true` requires the key unconditionally; `condition` decides per document, over
  * the same lazy path getter the resolve pass uses (e.g. production only) and
  * over what the sources supplied (e.g. only with the rest of its section).
  */
 export type SchemaEntryRequired = true | {
-    when: (ctx: SchemaRequiredContext) => boolean
+    condition: (ctx: SchemaRequiredContext) => boolean
 };
 
 /**

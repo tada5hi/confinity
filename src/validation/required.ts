@@ -21,22 +21,22 @@ import type { SchemaPresence } from './presence';
 import { createSchemaPresence } from './presence';
 
 /**
- * Whether a `when` asks for its key. With `skipFailedWhen`, a `when` that
+ * Whether a `condition` asks for its key. With `skipFailedCondition`, a `condition` that
  * throws drops only its own key's check, unless what it threw is
  * confinity's own error: an undeclared path or a resolve cycle is wrong
  * with the declaration, whatever the document holds.
  */
-function isRequiredWhen(
-    when: (ctx: SchemaRequiredContext) => boolean,
+function isRequiredByCondition(
+    condition: (ctx: SchemaRequiredContext) => boolean,
     ctx: SchemaRequiredContext,
-    skipFailedWhen: boolean,
+    skipFailedCondition: boolean,
 ) : boolean {
-    if (!skipFailedWhen) {
-        return when(ctx);
+    if (!skipFailedCondition) {
+        return condition(ctx);
     }
 
     try {
-        return when(ctx);
+        return condition(ctx);
     } catch (error) {
         if (error instanceof ConfinityError) {
             throw error;
@@ -47,7 +47,7 @@ function isRequiredWhen(
 }
 
 /**
- * `isSupplied` of the `when` context: the entry at a document path, or any
+ * `isSupplied` of the `condition` context: the entry at a document path, or any
  * entry below it, so a section is asked for by the path its keys share. A
  * path is matched by segment, and one the schema does not reach throws.
  */
@@ -69,7 +69,7 @@ function collectMissing(
     keys: SchemaKey[],
     presence: SchemaPresence,
     get: (path: string) => unknown,
-    skipFailedWhen: boolean,
+    skipFailedCondition: boolean,
 ) : SchemaRequiredMissing[] {
     const missing : SchemaRequiredMissing[] = [];
     const ctx : SchemaRequiredContext = { get, isSupplied: createIsSupplied(keys, presence) };
@@ -81,7 +81,7 @@ function collectMissing(
             continue;
         }
 
-        if (entry.required !== true && !isRequiredWhen(entry.required.when, ctx, skipFailedWhen)) {
+        if (entry.required !== true && !isRequiredByCondition(entry.required.condition, ctx, skipFailedCondition)) {
             continue;
         }
 
@@ -108,14 +108,14 @@ function describeMissing(item: SchemaRequiredMissing, source: SchemaRequiredSour
 }
 
 /**
- * Every entry declared `required` (unconditionally, or by its `when`) that
+ * Every entry declared `required` (unconditionally, or by its `condition`) that
  * none of the given sources supplied explicitly.
  *
  * Presence is read from the SOURCE data (the results of `readSchemaFromEnv`
  * and `readSchemaFromFileTree`, and the overrides), never from the merged
  * document, so a value the defaults alone produced still counts as unset (one a
  * source supplied is set, even when it equals the default). `data` is the merged document, the input
- * `resolveSchemaData` takes: `when` reads it through the same lazy path
+ * `resolveSchemaData` takes: `condition` reads it through the same lazy path
  * getter, so it may ask for a derived key.
  */
 export function findSchemaRequiredMissing<T>(
@@ -128,7 +128,7 @@ export function findSchemaRequiredMissing<T>(
 
 /**
  * {@link findSchemaRequiredMissing} over a given presence, optionally
- * dropping only the check of a key whose `when` throws (over a document
+ * dropping only the check of a key whose `condition` throws (over a document
  * validation refused, which says nothing new) while every other key is still
  * checked. Internal.
  */
@@ -136,13 +136,13 @@ export function findRequiredMissing<T>(
     schema: SchemaInput<T>,
     data: Partial<T>,
     presence: SchemaPresence,
-    skipFailedWhen: boolean,
+    skipFailedCondition: boolean,
 ) : SchemaRequiredMissing[] {
     const keys = indexSchema(schema);
 
     const { get } = createSchemaPathGetter(schema, data);
 
-    return collectMissing(keys, presence, get, skipFailedWhen);
+    return collectMissing(keys, presence, get, skipFailedCondition);
 }
 
 /**

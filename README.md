@@ -111,7 +111,7 @@ const config = defineConfig<AppConfig, 'token'>({
             description: 'The token signing secret.',
             env: 'TOKEN',
             envFile: true,
-            required: { when: ({ get }) => get('env') === 'production' },
+            required: { condition: ({ get }) => get('env') === 'production' },
         },
         db: {                                   // a section: read from `db.host`, `db.port`
             host: {
@@ -176,7 +176,7 @@ const result = config.loadSync({
 | `envFile`     | `boolean`                                 | Also read the value from the file `<env>_FILE` names. Needs `env`.         |
 | `rejectEmpty` | `boolean`                                 | Report a variable that is set but empty or whitespace-only. Default: the `rejectEmpty` of `defineConfig`, else it counts as not set. |
 | `resolve`     | `({ value, get }) => T[K]`                | Derives the value after the sources merged.                                 |
-| `required`    | `true` \| `{ when: ({ get, isSupplied }) => boolean }` | A source must supply the key (always, or when `when` answers `true`). |
+| `required`    | `true` \| `{ condition: ({ get, isSupplied }) => boolean }` | A source must supply the key (always, or when `condition` answers `true`). |
 
 Next to the `schema`, the object holds what spans keys: `groups` (`string[][]`), keys set all together or not at all, by document path, see [Groups](#-groups); and `rejectEmpty` (`boolean`), the default for every entry that reads a variable, which an entry overrides with its own `rejectEmpty`. Files, the working directory and the reader belong to a load, not to the declaration.
 
@@ -359,13 +359,13 @@ Declaration order does not matter, a cycle throws an `OptionsError` naming the c
 
 `resolve` runs last, once the document has passed validation and the required and group checks. An error a resolver throws is therefore not collected into a `ConfigError`: it propagates from `load` unchanged.
 
-`resolve` and `required.when` must be pure: a resolver can run more than once per load (once when a `when` reads its key, again in the final resolve).
+`resolve` and `required.condition` must be pure: a resolver can run more than once per load (once when a `condition` reads its key, again in the final resolve).
 
 ## ❗ Required Keys
 
-`required: true` demands that a file, the environment or an override supply the key; `required: { when }` demands it when `when` answers `true` (it reads the document through the same `get`). Required keys and groups are checked on the merged document before the final resolve produces the result. A **default never counts**: the check looks at what the sources supplied, not at the merged value, so a key that is required in production can still carry a development default.
+`required: true` demands that a file, the environment or an override supply the key; `required: { condition }` demands it when `condition` answers `true` (it reads the document through the same `get`). Required keys and groups are checked on the merged document before the final resolve produces the result. A **default never counts**: the check looks at what the sources supplied, not at the merged value, so a key that is required in production can still carry a development default.
 
-`when` can ask the same question with `isSupplied(path)`: whether a source supplied the key at that document path, or any key below it. `get` cannot tell, since it answers the merged value, default included:
+`condition` can ask the same question with `isSupplied(path)`: whether a source supplied the key at that document path, or any key below it. `get` cannot tell, since it answers the merged value, default included:
 
 ```typescript
 from: {
@@ -374,11 +374,11 @@ from: {
     default: '',
     env: 'MAIL_FROM',
     // required as soon as any key of the `smtp` section is set
-    required: { when: ({ isSupplied }) => isSupplied('smtp') },
+    required: { condition: ({ isSupplied }) => isSupplied('smtp') },
 },
 ```
 
-Like `get`, `isSupplied` takes the path in the document, which differs from the key's place in the config where a `path` or `pathPrefix` moved it. A path the schema does not reach throws an `OptionsError` when `when` asks for it. In a `load`, a variable that is set but could not be read counts as supplied.
+Like `get`, `isSupplied` takes the path in the document, which differs from the key's place in the config where a `path` or `pathPrefix` moved it. A path the schema does not reach throws an `OptionsError` when `condition` asks for it. In a `load`, a variable that is set but could not be read counts as supplied.
 
 ## 🔗 Groups
 
@@ -412,7 +412,7 @@ The configuration is invalid:
 
 Each `ConfigIssue` is `{ path, env?, code, message }`, with `code` one of `env` (the variable or its `*_FILE` could not be read), `invalid` (the validator refused the value), `required` and `group`. No message contains a config value, since it may be a secret: a validation issue reads only `is invalid (<code>).`, because a validator's own message can quote the value it refused.
 
-Only problems with the document are collected. An error thrown by a `resolve` function, or by a `required.when` over a document that passed validation, is not an issue: it propagates from `load` / `loadSync` unchanged.
+Only problems with the document are collected. An error thrown by a `resolve` function, or by a `required.condition` over a document that passed validation, is not an issue: it propagates from `load` / `loadSync` unchanged.
 
 ## 📐 JSON Schema Export
 

@@ -64,7 +64,7 @@ function createSchema() {
             env: 'CLIENT_ID',
             readEnv: readEnvString,
             rejectEmpty: true,
-            required: { when: ({ get }) => get('env') === 'production' },
+            required: { condition: ({ get }) => get('env') === 'production' },
         },
         clientSecret: {
             validator: createValidator(z.string()),
@@ -72,7 +72,7 @@ function createSchema() {
             default: 'start123',
             env: 'CLIENT_SECRET',
             readEnv: readEnvString,
-            required: { when: ({ get }) => get('env') === 'production' },
+            required: { condition: ({ get }) => get('env') === 'production' },
         },
         port: {
             validator: createValidator(z.number().int()),
@@ -238,7 +238,7 @@ describe('findSchemaRequiredMissing', () => {
     });
 });
 
-describe('a throwing `when` over a supplied key', () => {
+describe('a throwing `condition` over a supplied key', () => {
     it('should propagate from findSchemaRequiredMissing', () => {
         const failure = new Error('when failed');
 
@@ -248,7 +248,7 @@ describe('a throwing `when` over a supplied key', () => {
                 description: '',
                 default: '',
                 required: {
-                    when: () => {
+                    condition: () => {
                         throw failure;
                     },
                 },
@@ -268,7 +268,7 @@ describe('a throwing `when` over a supplied key', () => {
     });
 });
 
-describe('isSupplied in `when`', () => {
+describe('isSupplied in `condition`', () => {
     type Mail = {
         from: string,
         smtp: { host: string, port: number },
@@ -281,7 +281,7 @@ describe('isSupplied in `when`', () => {
                 validator: createValidator(z.string()),
                 description: 'The sender.',
                 default: '',
-                required: { when: ({ isSupplied }) => isSupplied(path) },
+                required: { condition: ({ isSupplied }) => isSupplied(path) },
             },
             smtp: defineSchema<Mail['smtp']>({
                 host: {

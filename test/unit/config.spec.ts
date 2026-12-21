@@ -95,7 +95,7 @@ function createConfig(options: Omit<ConfigOptions<App>, 'schema'> = {}) {
                 description: 'The token signing secret.',
                 env: 'TOKEN',
                 envFile: true,
-                required: { when: ({ get }) => get('env') === 'production' },
+                required: { condition: ({ get }) => get('env') === 'production' },
             },
             tags: {
                 validator: createValidator(z.record(z.string(), z.string())),
@@ -491,6 +491,18 @@ describe('declaration snapshots', () => {
                 },
             }, 
         })).toThrow(OptionsError);
+    });
+
+    it('should refuse a required that is neither true nor { condition }', () => {
+        expect(() => defineConfig<{ token: string | undefined }, 'token'>({
+            schema: {
+                token: {
+                    validator: createValidator(z.string().optional()),
+                    description: 'A token.',
+                    required: { when: () => true } as unknown as true,
+                },
+            },
+        })).toThrow('"token": "required" is true or { condition: (ctx) => boolean }.');
     });
 
     it('should not follow a later change of an entry it was given', async () => {
@@ -926,13 +938,13 @@ describe('combined error', () => {
 });
 
 describe('required', () => {
-    it('should not require a key whose `when` is false', async () => {
+    it('should not require a key whose `condition` is false', async () => {
         const result = await loadBoth(createConfig(), { env: { NODE_ENV: 'development' } });
 
         expect(result.data.token).toBeUndefined();
     });
 
-    it('should require a key whose `when` is true', async () => {
+    it('should require a key whose `condition` is true', async () => {
         const error = await failBoth(createConfig(), { env: { NODE_ENV: 'production' } });
 
         expect(error.issues).toEqual([
@@ -981,7 +993,7 @@ describe('required', () => {
     });
 });
 
-describe('a throwing `when`', () => {
+describe('a throwing `condition`', () => {
     const failure = new Error('when');
 
     const config = defineConfig<{ mode: string, token: string }, 'token'>({
@@ -996,7 +1008,7 @@ describe('a throwing `when`', () => {
                 validator: createValidator(z.string()),
                 description: 'A token.',
                 required: {
-                    when: () => {
+                    condition: () => {
                         throw failure;
                     },
                 },
@@ -1015,7 +1027,7 @@ describe('a throwing `when`', () => {
         expect(error.issues.map((issue) => issue.path)).toEqual(['mode']);
     });
 
-    it('should keep every other missing key when a `when` throws over a refused document', async () => {
+    it('should keep every other missing key when a `condition` throws over a refused document', async () => {
         const mixed = defineConfig<{
             mode: string,
             token: string,
@@ -1032,7 +1044,7 @@ describe('a throwing `when`', () => {
                     validator: createValidator(z.string()),
                     description: 'A token.',
                     required: {
-                        when: () => {
+                        condition: () => {
                             throw failure;
                         },
                     },
@@ -1067,7 +1079,7 @@ describe('a throwing `when`', () => {
                     validator: createValidator(z.string()),
                     description: 'A token.',
                     required: {
-                        when: () => {
+                        condition: () => {
                             throw failure;
                         },
                     },
@@ -2148,7 +2160,7 @@ describe('env declaration helpers', () => {
     });
 });
 
-describe('isSupplied in `when`', () => {
+describe('isSupplied in `condition`', () => {
     type Mail = {
         from: string,
         smtp: { host: string, port: number }
@@ -2162,7 +2174,7 @@ describe('isSupplied in `when`', () => {
                     description: 'The sender.',
                     default: '',
                     env: 'MAIL_FROM',
-                    required: { when: ({ isSupplied }) => isSupplied(path) },
+                    required: { condition: ({ isSupplied }) => isSupplied(path) },
                 },
                 smtp: {
                     host: {

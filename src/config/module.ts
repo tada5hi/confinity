@@ -70,6 +70,25 @@ function assertOptionKeys(options: object, allowed: string[], target: string) : 
     }
 }
 
+/**
+ * `required` is `true` or `{ condition }`; anything else (such as the
+ * `{ when }` of 3.0 and 3.1) would otherwise fail only at load, as a
+ * `TypeError`, or be ignored.
+ */
+function assertRequired(key: SchemaKey) : void {
+    const { required } = key.entry;
+
+    if (
+        typeof required === 'undefined' ||
+        required === true ||
+        (isObject(required) && typeof required.condition === 'function')
+    ) {
+        return;
+    }
+
+    throw new OptionsError(`"${key.path}": "required" is true or { condition: (ctx) => boolean }.`);
+}
+
 function describeKey(key: SchemaKey) : Pick<ConfigIssue, 'path' | 'env'> {
     return key.entry.env ? { path: key.path, env: key.entry.env } : { path: key.path };
 }
@@ -163,6 +182,7 @@ export class Config<T> implements IConfig<T> {
 
         for (const key of this.keys) {
             assertSchemaEntryEnv(key.entry, key.keys.at(-1));
+            assertRequired(key);
         }
 
         this.groups = (options.groups ?? []).map((group) => this.toGroup(group));
@@ -309,11 +329,11 @@ export class Config<T> implements IConfig<T> {
 
         const presence = createSchemaPresence(sources.source, unreadable);
 
-        // A `when` reads the document through its resolvers, and when
+        // A `condition` reads the document through its resolvers, and when
         // validation refused it, that is an UNVALIDATED document, over which
         // one of them may well throw: that failure says nothing new, so only
         // that key's check is dropped. An unreadable variable alone leaves a
-        // validated document behind, so a `when` throwing over it propagates.
+        // validated document behind, so a `condition` throwing over it propagates.
         for (const missing of findRequiredMissing(this.schema, data, presence, !result.success)) {
             issues.push({
                 ...missing,
