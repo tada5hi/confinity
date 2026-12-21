@@ -1126,6 +1126,23 @@ describe('source hygiene', () => {
         expect(({} as Record<string, unknown>).polluted).toBeUndefined();
     });
 
+    it('should strip prototype-reaching keys from a tree in readSchemaFromFileTree', () => {
+        const schema = {
+            policy: {
+                ...JSON_ENTRY, 
+                env: undefined, 
+                readEnv: undefined, 
+            }, 
+        } as SchemaInput<{ policy: Record<string, unknown> }>;
+        const tree = { policy: JSON.parse(POLLUTED) as Record<string, unknown> };
+
+        const data = readSchemaFromFileTree(tree, schema) as { policy: Record<string, unknown> };
+
+        expect(Object.getOwnPropertyNames(data.policy)).toEqual(['ok']);
+        expect(data.policy).not.toBe(tree.policy);
+        expect(Object.getOwnPropertyNames(tree.policy)).toContain('__proto__');
+    });
+
     it('should strip prototype-reaching keys from an env JSON value in readSchemaEntryFromEnv', () => {
         const value = readSchemaEntryFromEnv(JSON_ENTRY, createSource({ POLICY: POLLUTED })) as unknown as Record<string, unknown>;
 

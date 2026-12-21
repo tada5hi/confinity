@@ -101,7 +101,8 @@ confinity v3 contains the config kit, with these changes:
 
 Behaviours to check when moving from hand-written kit layering to `load()`:
 
-- **Sections passed to `defineConfig` without a `pathPrefix` read under their key.** Kit code that hands its existing `defineSchema` sections to `defineConfig` keeps the location of a prefixed section, but an unprefixed one, which the kit read at the file root, is now read under the key it is nested at. The bare passes (`readSchemaFromFileTree`, `mergeSchemaData`, …) behave as in the kit.
+- **Sections passed to `defineConfig` without a `pathPrefix` read under their key.** Kit code that hands its existing `defineSchema` sections to `defineConfig` keeps the location of a prefixed section, but an unprefixed one, which the kit read at the file root, is now read under the key it is nested at. The bare passes (`readSchemaFromFileTree`, `mergeSchemaData`, …) read an unprefixed section's entries at their own key names, as in the kit.
+- **The path-addressed passes refuse two keys at one path.** `readSchemaFromFileTree`, `findUnknownSchemaPaths`, `resolveSchemaData`, `findSchemaRequiredMissing`, `assertSchemaRequired` and `buildSchemaJSONSchema` throw an `OptionsError` when two keys claim one document path. Two unprefixed sections holding the same key name (`db.host` and `redis.host`, both read at `host`) need a `pathPrefix`, also in an env-only composition.
 - **Required keys are checked before the final resolve.** Where a required key is missing and a resolver would also throw, `load` reports the missing key in its `ConfigError`.
 - **An override counts as supplied** for `required` and groups whenever its value is not `undefined`, `null` and `''` included, as a file or environment value always did.
 - **No `safeParse` on an entry.** `entry.type.safeParse(value)` has no counterpart on a validup validator: mount `entry.validator` on a validup `Container` and call `safeRunSync` (or `mountSchema` for a whole schema).

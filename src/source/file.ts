@@ -7,6 +7,7 @@
 
 import type { SchemaInput } from '../schema/types';
 import { indexSchema, visitSchema } from '../schema/walk';
+import { sanitize } from '../utils/copy';
 
 function isRecord(value: unknown) : value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -40,6 +41,10 @@ function readTreePath(tree: Record<string, unknown>, path: string) : unknown {
  * A nested schema is read into a nested value, so the result mirrors the
  * config type rather than the document: the entries carry absolute paths, so
  * a section is read out of the same tree its parent was.
+ *
+ * The values are read from a sanitized copy of the tree: `__proto__`,
+ * `constructor` and `prototype` keys are dropped at every depth, so a
+ * document parsed by the caller is as safe as one `readConfigFiles` read.
  */
 export function readSchemaFromFileTree<T>(
     tree: unknown,
@@ -51,7 +56,7 @@ export function readSchemaFromFileTree<T>(
         return {};
     }
 
-    return readTree(tree, schema);
+    return readTree(sanitize(tree), schema);
 }
 
 function readTree<T>(
