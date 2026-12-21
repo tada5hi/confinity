@@ -141,7 +141,7 @@ data.port; // → number, from PORT, else app.local.yml, else app.yml, else 3000
 | `files`       | The absolute paths of the files that contributed, in order. A file that does not exist is skipped and absent here. |
 | `unknownKeys` | Document paths the files hold that no key claims, each once, e.g. a key at a retired location. |
 
-`loadSync()` does the same synchronously; it needs synchronous validators (an async one makes it throw validup's `RunSyncViolationError`). Both accept `{ env, overrides }`:
+`loadSync()` does the same synchronously; it needs synchronous validators (an async one makes it throw validup's `RunSyncViolationError`). Both accept `{ env, overrides }` (and `files` / `cwd`, see [Config Files](#-config-files)):
 
 ```typescript
 const result = config.loadSync({
@@ -267,6 +267,12 @@ The merge follows the schema: it recurses into declared sections, and every othe
 Files are parsed by [locter](https://github.com/tada5hi/locter): `.json`, `.yml`/`.yaml`, `.conf`, and modules (`.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, …), whose default export is used. A file that does not exist is skipped (and missing from `files`); a document that is not an object is skipped; a file that exists but cannot be accessed, read or parsed throws a `LoadError` naming it, with the original error (the file system's or the reader's) as `cause`. That `cause` is not confinity's own text: a parser may quote the offending line of the file, so do not log the cause chain of a `LoadError` for a file that can hold secrets. Keys named `__proto__`, `constructor` or `prototype` are dropped from every file, JSON variable and override.
 
 A file is read at each key's `path`; `unknownKeys` lists everything else it holds, walking no deeper than the schema does. A key starting with `x-` is never reported, so a file can carry extension keys for other tools.
+
+`load` / `loadSync` also take `files` and `cwd`, for a path only known at run time (a `--config` flag). They replace what the config was defined with for that call; `files` is never appended to the defined list:
+
+```typescript
+const { data } = await config.load({ files: argv.config });
+```
 
 To parse with something else, pass `read` / `readSync`:
 

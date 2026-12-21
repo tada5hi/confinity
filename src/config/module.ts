@@ -6,7 +6,6 @@
  */
 
 import { Envix, InvalidValueError, envix } from 'envix';
-import path from 'node:path';
 import process from 'node:process';
 import { Container, isObject } from 'validup';
 import type { Result, ValidupError } from 'validup';
@@ -237,9 +236,7 @@ export class Config<T> implements IConfig<T> {
         this.schema = prepareSchema(schema);
         this.cwd = options.cwd ?? process.cwd();
 
-        const files = typeof options.files === 'string' ? [options.files] : options.files ?? [];
-
-        this.files = [...new Set(files.map((file) => path.resolve(this.cwd, file)))];
+        this.files = typeof options.files === 'string' ? [options.files] : options.files ?? [];
 
         this.read = options.read;
         this.readSync = options.readSync;
@@ -260,15 +257,17 @@ export class Config<T> implements IConfig<T> {
     }
 
     async load(options: ConfigLoadOptions<T> = {}) : Promise<ConfigLoadResult<T>> {
-        const documents = await readConfigFiles(this.files, { read: this.read });
-        const sources = this.readSources(documents, options);
+        const cwd = options.cwd ?? this.cwd;
+        const documents = await readConfigFiles(options.files ?? this.files, { cwd, read: this.read });
+        const sources = this.readSources(documents, options, cwd);
 
         return this.complete(sources, await this.container.safeRun(sources.merged));
     }
 
     loadSync(options: ConfigLoadOptions<T> = {}) : ConfigLoadResult<T> {
-        const documents = readConfigFilesSync(this.files, { read: this.readSync });
-        const sources = this.readSources(documents, options);
+        const cwd = options.cwd ?? this.cwd;
+        const documents = readConfigFilesSync(options.files ?? this.files, { cwd, read: this.readSync });
+        const sources = this.readSources(documents, options, cwd);
 
         return this.complete(sources, this.container.safeRunSync(sources.merged));
     }
@@ -314,6 +313,7 @@ export class Config<T> implements IConfig<T> {
     protected readSources(
         documents: ConfigDocument[],
         options: ConfigLoadOptions<T>,
+        cwd: string = this.cwd,
     ) : ConfigSources<T> {
         // copied, so a validator or resolver mutating a value it was handed
         // cannot change the default the next load starts from
@@ -328,7 +328,7 @@ export class Config<T> implements IConfig<T> {
             documents.flatMap((document) => findUnknownSchemaPaths(document.data, this.schema)),
         );
 
-        const env = safeReadSchemaFromEnv(this.schema, toEnvix(options.env), { cwd: this.cwd });
+        const env = safeReadSchemaFromEnv(this.schema, toEnvix(options.env), { cwd });
 
         // a JSON variable and an override built from parsed input can carry
         // the same keys a file can

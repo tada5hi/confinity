@@ -444,6 +444,34 @@ describe('files', () => {
     });
 });
 
+describe('files and cwd per load', () => {
+    it('should replace the files the config was defined with', async () => {
+        const config = createConfig({ files: ['base.yml'] });
+
+        const result = await loadBoth(config, { env: {}, files: 'local.json' });
+
+        expect(result.files).toEqual([path.join(DATA, 'local.json')]);
+
+        const none = await loadBoth(config, { env: {}, files: [] });
+
+        expect(none.files).toEqual([]);
+        expect(none.data.server.port).toEqual(DEFAULTS.server.port);
+
+        const defined = await loadBoth(config, { env: {} });
+
+        expect(defined.files).toEqual([path.join(DATA, 'base.yml')]);
+    });
+
+    it('should resolve the defined files against the cwd of the load', async () => {
+        const config = createConfig({ cwd: os.tmpdir(), files: ['base.yml'] });
+
+        const result = await loadBoth(config, { env: {}, cwd: DATA });
+
+        expect(result.files).toEqual([path.join(DATA, 'base.yml')]);
+        expect(result.data.server.port).toEqual(4000);
+    });
+});
+
 describe('readConfigFiles', () => {
     it('should answer the whole document of every existing file, in order', async () => {
         const files = ['missing.yml', 'base.yml', 'scalar.yml', 'module.mjs', 'base.yml'];

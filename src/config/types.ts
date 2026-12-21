@@ -100,6 +100,16 @@ export type DeepPartial<T> = T extends readonly unknown[] ?
 
 export type ConfigLoadOptions<T> = {
     /**
+     * Replaces the `cwd` the config was defined with, for this load: the
+     * directory its files and `*_FILE` secrets are resolved against.
+     */
+    cwd?: string,
+    /**
+     * Replaces (never extends) the `files` the config was defined with, for
+     * this load. Lowest precedence first.
+     */
+    files?: string | string[],
+    /**
      * Where environment variables are read from: an `Envix` instance, or a
      * plain record of them.
      *

@@ -69,7 +69,7 @@ confinity/
 
 | Member                          | Visibility | Role                                                                          |
 |---------------------------------|------------|-------------------------------------------------------------------------------|
-| `constructor(schema, options?)` | public     | Prepares the schema (`prepareSchema`), resolves `cwd`/`files`/readers, collects the keys, asserts every env declaration, checks `groups`, mounts the validators. Throws `OptionsError`. |
+| `constructor(schema, options?)` | public     | Prepares the schema (`prepareSchema`), keeps `cwd`/`files`/readers, collects the keys, asserts every env declaration, checks `groups`, mounts the validators. Throws `OptionsError`. |
 | `load(options?)`                | public     | Reads existing files (`readConfigFiles`), then `readSources` → `safeRun` → `complete`. |
 | `loadSync(options?)`            | public     | Same with `readConfigFilesSync` and `safeRunSync`.                                       |
 | `toJSONSchema(options)`         | public     | `buildSchemaJSONSchema(this.schema, options)`.                                |
