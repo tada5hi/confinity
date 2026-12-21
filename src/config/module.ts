@@ -341,6 +341,7 @@ export class Config<T> implements IConfig<T> {
         };
     }
 
+    // Upstream: tada5hi/validup#555 (every validator message is dropped until an issue can be marked value-free)
     /**
      * A validup issue as a config issue. validup addresses the VALUE (the
      * config's own shape), so the key is found by it and the issue reported
