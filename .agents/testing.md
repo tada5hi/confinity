@@ -27,7 +27,7 @@ Both scripts pass `--run`, so Vitest executes once and exits. `tsconfig.json` in
 |-----------------------------|------------------------------------------------------------------------------------------------|
 | `test/unit/config.spec.ts`  | `defineConfig` / `Config` end to end: precedence, files, the combined `ConfigError`, `required`, groups, `*_FILE`, construction errors, result isolation, async validators. |
 | `test/unit/schema.spec.ts`  | The single passes and entry helpers: file tree, env reads and readers, defaults, merge, mounting, unknown paths, reader inference, JSON Schema export, document path collisions per pass. |
-| `test/unit/walk.spec.ts`    | The internal schema walk: `visitSchema`, `collectSchemaKeys`, `indexSchema` and its collision messages. |
+| `test/unit/walk.spec.ts`    | The internal schema walk: `visitSchema`, `indexSchema` and its collision messages. |
 | `test/unit/required.spec.ts`| `assertSchemaRequired` / `findSchemaRequiredMissing` over hand-layered passes, and `rejectEmpty`. |
 | `test/unit/presence.spec.ts`| The internal presence module: what counts as supplied, and `findSchemaGroupMissing`.       |
 | `test/unit/types.spec.ts`   | Declaration types: `@ts-expect-error` cases enforced by `npm run typecheck`, plus declarations that must compile. |
@@ -36,7 +36,7 @@ Both scripts pass `--run`, so Vitest executes once and exits. `tsconfig.json` in
 
 ## Fixtures (`test/data/config/`)
 
-Config files layered by the `Config` tests (`base.yml`, `local.json`, `app.conf`, `module.mjs`, `token.json`, and `nested.yml` for section locations), edge cases (`broken.json` for `LoadError`, `scalar.yml` for the non-object skip, `proto.json` for prototype-key stripping) and `*_FILE` secrets (`secret.txt`, `secret-crlf.txt`, `blank.txt`). Tests load with `cwd` set to this directory. Add a fixture here rather than mocking file I/O; a missing file is a valid fixture by name alone, since `Config` skips it.
+Config files layered by the `Config` tests (`base.yml`, `local.json`, `app.conf`, `module.mjs`, `token.json`, `nested.yml` for section locations and `smtp.yml` for a partly supplied section), edge cases (`broken.json` for `LoadError`, `scalar.yml` for the non-object skip, `proto.json` for prototype-key stripping) and `*_FILE` secrets (`secret.txt`, `secret-crlf.txt`, `blank.txt`). Tests load with `cwd` set to this directory. Add a fixture here rather than mocking file I/O; a missing file is a valid fixture by name alone, since `Config` skips it.
 
 ## Testing Philosophy
 

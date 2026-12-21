@@ -11,7 +11,7 @@ confinity/
 │   ├── config/
 │   │   ├── define.ts       # defineConfig: declares the root schema, returns a Config
 │   │   ├── module.ts       # Config implements IConfig: load / loadSync / toJSONSchema
-│   │   ├── types.ts        # IConfig, ConfigOptions, ConfigDefineOptions, ConfigLoadOptions, ConfigLoadSyncOptions, ConfigLoadResult, ConfigDocument, Reader, ReaderSync, DeepPartial
+│   │   ├── types.ts        # IConfig, ConfigOptions, ConfigDefineOptions, ConfigLoadOptions, ConfigLoadSyncOptions, ConfigLoadResult, ConfigDocument, ConfigFile, ConfigFiles, Reader, ReaderSync, DeepPartial
 │   │   ├── prepare.ts      # prepareSchema: plain nested sections + derived paths, internal
 │   │   └── read.ts         # readConfigFiles / readConfigFilesSync: existing files → documents (public)
 │   ├── entry/
@@ -27,7 +27,7 @@ confinity/
 │   │   ├── constants.ts    # SCHEMA_SYMBOL; SCHEMA_PREFIX_SYMBOL (internal)
 │   │   ├── define.ts       # defineSchema (+ pathPrefix)
 │   │   ├── types.ts        # Schema, SchemaEntry, SchemaInput, SchemaEntryInput, resolver/required types
-│   │   └── walk/           # visitSchema / collectSchemaKeys / indexSchema + SchemaKey, SchemaVisitor (internal)
+│   │   └── walk/           # visitSchema / indexSchema + SchemaKey, SchemaVisitor (internal)
 │   ├── source/
 │   │   ├── defaults.ts     # buildSchemaDefaults
 │   │   ├── env.ts          # readSchemaFromEnv / safeReadSchemaFromEnv
@@ -37,7 +37,7 @@ confinity/
 │   │   ├── resolve.ts      # resolveSchemaData
 │   │   └── types.ts        # SchemaEnvFailure, SchemaEnvResult
 │   ├── utils/
-│   │   └── copy.ts         # isPlainObject / copy / sanitize: one cycle-safe walk of plain objects and arrays (internal)
+│   │   └── copy.ts         # isPlainObject / isUnsafeKey / copy / sanitize: one cycle-safe walk of plain objects and arrays (internal)
 │   └── validation/
 │       ├── module.ts       # mountSchema: validators onto a validup Container
 │       ├── presence/       # createSchemaPresence / findSchemaGroupMissing + SchemaPresence, SchemaGroupMissing (internal)
@@ -72,7 +72,7 @@ confinity/
 
 | Member                          | Visibility | Role                                                                          |
 |---------------------------------|------------|-------------------------------------------------------------------------------|
-| `constructor({ schema, groups? })` | public     | Prepares the schema (`prepareSchema`), collects the keys, asserts every env declaration, checks `groups`, mounts the validators. Throws `OptionsError`. |
+| `constructor({ schema, groups?, rejectEmpty? })` | public     | Prepares the schema (`prepareSchema`), collects the keys, asserts every env declaration, checks `groups`, mounts the validators. Throws `OptionsError`. |
 | `load(options?)`                | public     | Reads existing files (`readConfigFiles`), then `readSources` → `safeRun` → `complete`. |
 | `loadSync(options?)`            | public     | Same with `readConfigFilesSync` and `safeRunSync`.                                       |
 | `toJSONSchema(options)`         | public     | `buildSchemaJSONSchema(this.schema, options)`.                                |
