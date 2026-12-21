@@ -50,18 +50,6 @@ function collect(schema: SchemaInput<any>, parents: string[], output: SchemaKey[
 }
 
 /**
- * Every entry of a schema, its sections included, depth-first in
- * declaration order.
- */
-export function collectSchemaKeys<T>(schema: SchemaInput<T>) : SchemaKey[] {
-    const output : SchemaKey[] = [];
-
-    collect(schema as SchemaInput<any>, [], output);
-
-    return output;
-}
-
-/**
  * Two keys reading one document location, or one reading through a location
  * another holds a value at, would silently shadow each other in every pass
  * that addresses the document by path.
@@ -99,11 +87,14 @@ function assertDistinctPaths(keys: SchemaKey[]) : void {
 }
 
 /**
- * {@link collectSchemaKeys}, refusing a schema whose keys collide in the
- * document: the entry point of every pass that addresses a document by path.
+ * Every entry of a schema, its sections included, depth-first in
+ * declaration order, refusing a schema whose keys collide in the document:
+ * the entry point of every pass that addresses a document by path.
  */
 export function indexSchema<T>(schema: SchemaInput<T>) : SchemaKey[] {
-    const keys = collectSchemaKeys(schema);
+    const keys : SchemaKey[] = [];
+
+    collect(schema as SchemaInput<any>, [], keys);
 
     assertDistinctPaths(keys);
 

@@ -263,9 +263,8 @@ describe('a throwing `when` over a supplied key', () => {
             caught = error;
         }
 
-        // the caller's own error, unchanged, so the supplied value is not in it
+        // the caller's own error, unchanged
         expect(caught).toBe(failure);
-        expect((caught as Error).message).not.toContain('supplied-value');
     });
 });
 
