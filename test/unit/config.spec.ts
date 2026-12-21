@@ -19,7 +19,14 @@ import {
 import { createValidator } from '@validup/zod';
 import { ValidupError } from 'validup';
 import { z } from 'zod';
-import type { ConfigLoadBaseOptions, ConfigLoadOptions, ConfigOptions } from '../../src';
+import type {
+    ConfigLoadBaseOptions,
+    ConfigLoadOptions,
+    ConfigLoadSyncOptions,
+    ConfigOptions,
+    Reader,
+    ReaderSync,
+} from '../../src';
 import {
     Config,
     ConfigError,
@@ -132,7 +139,6 @@ function createConfig(options: ConfigOptions = {}) {
             },
         }, { pathPrefix: 'db' }),
     }, {
-        cwd: DATA,
         groups: [['db.user', 'db.password']],
         ...options,
     });
@@ -149,27 +155,49 @@ function catchSync(fn: () => unknown) : unknown {
 }
 
 /**
+ * What `loadBoth` and `failBoth` pass on: `read` to `load`, `readSync` as
+ * `read` to `loadSync`. `cwd` is the fixture directory unless given.
+ */
+type BothOptions<T> = ConfigLoadBaseOptions<T> & {
+    read?: Reader,
+    readSync?: ReaderSync
+};
+
+function splitBoth<T>(options: BothOptions<T>) : [ConfigLoadOptions<T>, ConfigLoadSyncOptions<T>] {
+    const {
+        read, 
+        readSync, 
+        ...base 
+    } = options;
+    const shared = { cwd: DATA, ...base };
+
+    return [{ ...shared, read }, { ...shared, read: readSync }];
+}
+
+/**
  * Both twins, so every behaviour is pinned for `load` and `loadSync` alike.
  */
-async function loadBoth(config: Config<App>, options: ConfigLoadBaseOptions<App> = {}) {
-    const sync = config.loadSync(options);
-    const async = await config.load(options);
+async function loadBoth(config: Config<App>, options: BothOptions<App> = {}) {
+    const [asyncOptions, syncOptions] = splitBoth(options);
+    const sync = config.loadSync(syncOptions);
+    const async = await config.load(asyncOptions);
 
     expect(async).toEqual(sync);
 
     return async;
 }
 
-async function failBoth<T = App>(config: Config<T>, options: ConfigLoadBaseOptions<T> = {}) : Promise<ConfigError> {
+async function failBoth<T = App>(config: Config<T>, options: BothOptions<T> = {}) : Promise<ConfigError> {
+    const [asyncOptions, syncOptions] = splitBoth(options);
     let sync : unknown;
 
     try {
-        config.loadSync(options);
+        config.loadSync(syncOptions);
     } catch (error) {
         sync = error;
     }
 
-    const async = await config.load(options).catch((error: unknown) => error);
+    const async = await config.load(asyncOptions).catch((error: unknown) => error);
 
     expect(sync).toBeInstanceOf(ConfigError);
     expect(async).toBeInstanceOf(ConfigError);
@@ -264,9 +292,9 @@ describe('defineConfig', () => {
 
 describe('precedence', () => {
     it('should layer defaults, file, env and overrides', async () => {
-        const config = createConfig({ files: 'base.yml' });
+        const config = createConfig();
 
-        const file = await loadBoth(config, { env: {} });
+        const file = await loadBoth(config, { env: {}, files: 'base.yml' });
 
         expect(file.data.server).toEqual({
             host: 'base.example',
@@ -274,7 +302,7 @@ describe('precedence', () => {
             debug: false,
         });
 
-        const env = await loadBoth(config, { env: { PORT: '8080' } });
+        const env = await loadBoth(config, { env: { PORT: '8080' }, files: 'base.yml' });
 
         expect(env.data.server).toEqual({
             host: 'base.example',
@@ -284,6 +312,7 @@ describe('precedence', () => {
 
         const overrides = await loadBoth(config, {
             env: { PORT: '8080' },
+            files: 'base.yml',
             overrides: { server: { port: 9090 } },
         });
 
@@ -295,7 +324,7 @@ describe('precedence', () => {
     });
 
     it('should layer files in the order given', async () => {
-        const result = await loadBoth(createConfig({ files: ['base.yml', 'local.json'] }), { env: {} });
+        const result = await loadBoth(createConfig(), { env: {}, files: ['base.yml', 'local.json'] });
 
         expect(result.data.server).toEqual({
             host: 'base.example',
@@ -307,7 +336,7 @@ describe('precedence', () => {
             path.join(DATA, 'local.json'),
         ]);
 
-        const reversed = await loadBoth(createConfig({ files: ['local.json', 'base.yml'] }), { env: {} });
+        const reversed = await loadBoth(createConfig(), { env: {}, files: ['local.json', 'base.yml'] });
 
         expect(reversed.data.server.port).toEqual(4000);
     });
@@ -315,7 +344,7 @@ describe('precedence', () => {
 
 describe('files', () => {
     it('should skip a file that does not exist', async () => {
-        const result = await loadBoth(createConfig({ files: ['missing.yml', 'base.yml'] }), { env: {} });
+        const result = await loadBoth(createConfig(), { env: {}, files: ['missing.yml', 'base.yml'] });
 
         expect(result.files).toEqual([path.join(DATA, 'base.yml')]);
         expect(result.data.server.port).toEqual(4000);
@@ -324,16 +353,21 @@ describe('files', () => {
     it('should resolve against cwd, leave absolutes alone and read a file once', async () => {
         const absolute = path.join(DATA, 'base.yml');
 
-        const result = await loadBoth(createConfig({ files: [absolute, 'base.yml', './base.yml'] }), { env: {} });
+        const result = await loadBoth(createConfig(), { env: {}, files: [absolute, 'base.yml', './base.yml'] });
 
         expect(result.files).toEqual([absolute]);
     });
 
     it('should throw a LoadError naming an unparseable file', async () => {
-        const config = createConfig({ files: ['base.yml', 'broken.json'] });
+        const config = createConfig();
+        const options = {
+            env: {}, 
+            cwd: DATA, 
+            files: ['base.yml', 'broken.json'], 
+        };
         const file = path.join(DATA, 'broken.json');
 
-        const error = await config.load({ env: {} }).catch((e: unknown) => e);
+        const error = await config.load(options).catch((e: unknown) => e);
 
         expect(error).toBeInstanceOf(LoadError);
         expect((error as LoadError).path).toEqual(file);
@@ -342,7 +376,7 @@ describe('files', () => {
         let sync : unknown;
 
         try {
-            config.loadSync({ env: {} });
+            config.loadSync(options);
         } catch (e) {
             sync = e;
         }
@@ -352,27 +386,27 @@ describe('files', () => {
     });
 
     it('should read a .conf file', async () => {
-        const result = await loadBoth(createConfig({ files: 'app.conf' }), { env: {} });
+        const result = await loadBoth(createConfig(), { env: {}, files: 'app.conf' });
 
         expect(result.data.server.host).toEqual('conf.example');
         expect(result.data.db).toEqual({ user: 'conf-user', password: 'conf-password' });
     });
 
     it('should unwrap the default export of a module', async () => {
-        const result = await loadBoth(createConfig({ files: 'module.mjs' }), { env: {} });
+        const result = await loadBoth(createConfig(), { env: {}, files: 'module.mjs' });
 
         expect(result.data.server.host).toEqual('module.example');
         expect(result.files).toEqual([path.join(DATA, 'module.mjs')]);
     });
 
     it('should skip a document that is not an object', async () => {
-        const result = await loadBoth(createConfig({ files: ['scalar.yml', 'base.yml'] }), { env: {} });
+        const result = await loadBoth(createConfig(), { env: {}, files: ['scalar.yml', 'base.yml'] });
 
         expect(result.files).toEqual([path.join(DATA, 'base.yml')]);
     });
 
     it('should strip prototype keys', async () => {
-        const result = await loadBoth(createConfig({ files: 'proto.json' }), { env: {} });
+        const result = await loadBoth(createConfig(), { env: {}, files: 'proto.json' });
 
         expect(result.data.server.host).toEqual('proto.example');
         expect(result.data.tags).toEqual({ kept: 'yes' });
@@ -412,7 +446,7 @@ describe('files', () => {
     });
 
     it('should report unknown keys across files once, in first-seen order', async () => {
-        const result = await loadBoth(createConfig({ files: ['base.yml', 'local.json'] }), { env: {} });
+        const result = await loadBoth(createConfig(), { env: {}, files: ['base.yml', 'local.json'] });
 
         expect(result.unknownKeys).toEqual(['server.legacyPort', 'legacy', 'retired']);
     });
@@ -420,7 +454,8 @@ describe('files', () => {
     it('should parse through injected readers', async () => {
         const seen : string[] = [];
 
-        const config = createConfig({
+        const result = await loadBoth(createConfig(), {
+            env: {},
             files: 'base.yml',
             read: async (filePath) => {
                 seen.push(`async:${filePath}`);
@@ -434,8 +469,6 @@ describe('files', () => {
             },
         });
 
-        const result = await loadBoth(config, { env: {} });
-
         expect(result.data.server.port).toEqual(7000);
         expect(seen).toEqual([
             `sync:${path.join(DATA, 'base.yml')}`,
@@ -445,47 +478,41 @@ describe('files', () => {
 });
 
 describe('files and cwd per load', () => {
-    it('should replace the files the config was defined with', async () => {
-        const config = createConfig({ files: ['base.yml'] });
+    it('should read only the files given to the load', async () => {
+        const config = createConfig();
 
         const result = await loadBoth(config, { env: {}, files: 'local.json' });
 
         expect(result.files).toEqual([path.join(DATA, 'local.json')]);
 
-        const none = await loadBoth(config, { env: {}, files: [] });
+        const none = await loadBoth(config, { env: {} });
 
         expect(none.files).toEqual([]);
         expect(none.data.server.port).toEqual(DEFAULTS.server.port);
-
-        const defined = await loadBoth(config, { env: {} });
-
-        expect(defined.files).toEqual([path.join(DATA, 'base.yml')]);
     });
 
-    it('should resolve the defined files against the cwd of the load', async () => {
-        const config = createConfig({ cwd: os.tmpdir(), files: ['base.yml'] });
+    it('should resolve relative files and *_FILE secrets against the cwd of the load', async () => {
+        const config = createConfig();
+        const options = { env: { TOKEN_FILE: 'secret.txt' }, files: 'base.yml' };
 
-        const result = await loadBoth(config, { env: {}, cwd: DATA });
+        const result = await config.load({ ...options, cwd: DATA });
+        const sync = config.loadSync({ ...options, cwd: DATA });
 
+        expect(sync).toEqual(result);
         expect(result.files).toEqual([path.join(DATA, 'base.yml')]);
         expect(result.data.server.port).toEqual(4000);
-    });
-});
+        expect(result.data.token).toEqual('file-secret-value');
 
-describe('read per load', () => {
-    it('should replace the reader the config was defined with', async () => {
-        const config = createConfig({
-            files: ['base.yml'],
-            read: async () => ({ server: { port: 1 } }),
-            readSync: () => ({ server: { port: 1 } }),
-        });
+        const error = await failBoth(createConfig(), { ...options, cwd: os.tmpdir() });
 
-        const result = await config.load({ env: {}, read: async () => ({ server: { port: 5001 } }) });
-        const sync = config.loadSync({ env: {}, read: () => ({ server: { port: 5002 } }) });
-
-        expect(result.data.server.port).toEqual(5001);
-        expect(sync.data.server.port).toEqual(5002);
-        expect(config.loadSync({ env: {} }).data.server.port).toEqual(1);
+        expect(error.issues).toEqual([
+            {
+                path: 'token',
+                env: 'TOKEN',
+                code: 'env',
+                message: `The file "${path.join(os.tmpdir(), 'secret.txt')}" named by the environment variable TOKEN_FILE could not be read.`,
+            },
+        ]);
     });
 });
 
@@ -770,7 +797,7 @@ describe('required', () => {
 
         expect(fromEnv.data.token).toEqual('env-token-value');
 
-        const fromFile = await loadBoth(createConfig({ files: 'token.json' }), { env: { NODE_ENV: 'production' } });
+        const fromFile = await loadBoth(createConfig(), { env: { NODE_ENV: 'production' }, files: 'token.json' });
 
         expect(fromFile.data.token).toEqual('file-token-value');
 
@@ -906,8 +933,9 @@ describe('groups', () => {
     });
 
     it('should accept a group supplied across sources', async () => {
-        const result = await loadBoth(createConfig({ files: 'app.conf' }), {
+        const result = await loadBoth(createConfig(), {
             env: {},
+            files: 'app.conf',
             overrides: { db: { password: 'override' } },
         });
 
@@ -1046,7 +1074,7 @@ describe('*_FILE', () => {
                 envFile: true,
                 blank: 'reject',
             },
-        }, { cwd: DATA });
+        });
 
         const error = await failBoth(config, { env: { SECRET_FILE: 'blank.txt' } });
 
@@ -1069,9 +1097,9 @@ describe('*_FILE', () => {
                 env: 'PORT',
                 envFile: true,
             },
-        }, { cwd: DATA });
+        });
 
-        const error = await config.load({ env: { PORT_FILE: 'secret.txt' } }).catch((e: unknown) => e) as ConfigError;
+        const error = await config.load({ env: { PORT_FILE: 'secret.txt' }, cwd: DATA }).catch((e: unknown) => e) as ConfigError;
 
         expect(error.issues[0]?.message).toEqual('The environment variable PORT_FILE must be a number.');
         expect(error.message).not.toContain('file-secret-value');
@@ -1143,54 +1171,52 @@ describe('nested sections', () => {
         ...extra,
     });
 
-    function createNested(options: ConfigOptions = {}) {
+    const NESTED = { cwd: DATA, files: 'nested.yml' };
+
+    function createNested() {
         return defineConfig<Nested>({
             port: number({ default: 3000, env: 'PORT' }),
             db: {
                 host: string({ env: 'DB_HOST' }),
                 port: number({ env: 'DB_PORT' }),
             },
-        }, {
-            cwd: DATA, 
-            files: 'nested.yml', 
-            ...options, 
         });
     }
 
     it('should read a plain nested section under its key, from a file and from env', async () => {
-        const file = await loadBoth(createNested() as unknown as Config<App>, { env: {} });
+        const file = await loadBoth(createNested() as unknown as Config<App>, { env: {}, files: 'nested.yml' });
 
         expect(file.data).toEqual({ port: 4000, db: { host: 'db.example', port: 5432 } });
 
-        const env = await loadBoth(createNested() as unknown as Config<App>, { env: { DB_HOST: 'env.example', DB_PORT: '6000' } });
+        const env = await loadBoth(createNested() as unknown as Config<App>, { env: { DB_HOST: 'env.example', DB_PORT: '6000' }, files: 'nested.yml' });
 
         expect(env.data).toEqual({ port: 4000, db: { host: 'env.example', port: 6000 } });
     });
 
     it('should derive the path through two levels', () => {
-        const config = defineConfig<{ cache: { redis: { host: string } } }>({ cache: { redis: { host: string() } } }, { cwd: DATA, files: 'nested.yml' });
+        const config = defineConfig<{ cache: { redis: { host: string } } }>({ cache: { redis: { host: string() } } });
 
-        expect(config.loadSync({ env: {} }).data).toEqual({ cache: { redis: { host: 'redis.example' } } });
+        expect(config.loadSync({ env: {}, ...NESTED }).data).toEqual({ cache: { redis: { host: 'redis.example' } } });
     });
 
     it('should keep an explicit path', () => {
-        const config = defineConfig<{ db: { host: string } }>({ db: { host: string({ path: 'legacy.host' }) } }, { cwd: DATA, files: 'nested.yml' });
+        const config = defineConfig<{ db: { host: string } }>({ db: { host: string({ path: 'legacy.host' }) } });
 
-        expect(config.loadSync({ env: {} }).data).toEqual({ db: { host: 'legacy.example' } });
+        expect(config.loadSync({ env: {}, ...NESTED }).data).toEqual({ db: { host: 'legacy.example' } });
     });
 
     it('should keep the prefix of a section declared with pathPrefix', () => {
         const db = defineSchema<{ host: string }>({ host: string() }, { pathPrefix: 'database' });
-        const config = defineConfig<{ db: { host: string } }>({ db }, { cwd: DATA, files: 'nested.yml' });
+        const config = defineConfig<{ db: { host: string } }>({ db });
 
-        expect(config.loadSync({ env: {} }).data).toEqual({ db: { host: 'prefixed.example' } });
+        expect(config.loadSync({ env: {}, ...NESTED }).data).toEqual({ db: { host: 'prefixed.example' } });
     });
 
     it('should read a declared section without pathPrefix under its key', () => {
         const db = defineSchema<{ host: string }>({ host: string() });
-        const config = defineConfig<{ db: { host: string } }>({ db }, { cwd: DATA, files: 'nested.yml' });
+        const config = defineConfig<{ db: { host: string } }>({ db });
 
-        expect(config.loadSync({ env: {} }).data).toEqual({ db: { host: 'db.example' } });
+        expect(config.loadSync({ env: {}, ...NESTED }).data).toEqual({ db: { host: 'db.example' } });
         // the caller's section is not rewritten
         expect(db.host.path).toBeUndefined();
     });
@@ -1207,14 +1233,14 @@ describe('nested sections', () => {
                     port: number({ path: 'database.replica.port', env: 'REPLICA_PORT' }),
                 },
             }, { pathPrefix: 'database' }),
-        }, { cwd: DATA, files: 'nested.yml' });
+        });
 
-        const file = await loadBoth(createPrefixed() as unknown as Config<App>, { env: {} });
+        const file = await loadBoth(createPrefixed() as unknown as Config<App>, { env: {}, files: 'nested.yml' });
 
         expect(file.data).toEqual({ db: { host: 'prefixed.example', replica: { host: 'replica.example', port: 6543 } } });
         expect(file.unknownKeys).not.toContain('database.replica.host');
 
-        const env = await loadBoth(createPrefixed() as unknown as Config<App>, { env: { REPLICA_HOST: 'env.example', REPLICA_PORT: '7000' } });
+        const env = await loadBoth(createPrefixed() as unknown as Config<App>, { env: { REPLICA_HOST: 'env.example', REPLICA_PORT: '7000' }, files: 'nested.yml' });
 
         expect(env.data).toEqual({ db: { host: 'prefixed.example', replica: { host: 'env.example', port: 7000 } } });
     });
@@ -1229,9 +1255,9 @@ describe('nested sections', () => {
 
         defineSchema<Twice>(section, { pathPrefix: 'elsewhere' });
 
-        const config = defineConfig<{ db: Twice }>({ db: section }, { cwd: DATA, files: 'nested.yml' });
+        const config = defineConfig<{ db: Twice }>({ db: section });
 
-        expect(config.loadSync({ env: {} }).data).toEqual({ db: { host: 'prefixed.example', replica: { host: 'replica.example' } } });
+        expect(config.loadSync({ env: {}, ...NESTED }).data).toEqual({ db: { host: 'prefixed.example', replica: { host: 'replica.example' } } });
     });
 
     it('should place a prefixed section two levels deep at its prefix', () => {
@@ -1247,30 +1273,30 @@ describe('nested sections', () => {
                     }, { pathPrefix: 'outer.inner.store' }),
                 },
             },
-        }, { cwd: DATA, files: 'nested.yml' });
+        });
 
-        expect(config.loadSync({ env: {} }).data).toEqual({ a: { b: { store: { host: 'deep-prefixed.example', replica: { host: 'deep-replica.example' } } } } });
+        expect(config.loadSync({ env: {}, ...NESTED }).data).toEqual({ a: { b: { store: { host: 'deep-prefixed.example', replica: { host: 'deep-replica.example' } } } } });
     });
 
     it('should keep an explicit path inside a section nested in a prefixed one', () => {
-        const config = defineConfig<{ db: { replica: { host: string } } }>({ db: defineSchema<{ replica: { host: string } }>({ replica: { host: string({ path: 'legacy.host' }) } }, { pathPrefix: 'database' }) }, { cwd: DATA, files: 'nested.yml' });
+        const config = defineConfig<{ db: { replica: { host: string } } }>({ db: defineSchema<{ replica: { host: string } }>({ replica: { host: string({ path: 'legacy.host' }) } }, { pathPrefix: 'database' }) });
 
-        expect(config.loadSync({ env: {} }).data).toEqual({ db: { replica: { host: 'legacy.example' } } });
+        expect(config.loadSync({ env: {}, ...NESTED }).data).toEqual({ db: { replica: { host: 'legacy.example' } } });
     });
 
     it('should place one section object at every location it is used', () => {
         const section = { host: string() };
 
-        const first = defineConfig<{ db: { host: string } }>({ db: section }, { cwd: DATA, files: 'nested.yml' });
-        const second = defineConfig<{ legacy: { host: string } }>({ legacy: section }, { cwd: DATA, files: 'nested.yml' });
+        const first = defineConfig<{ db: { host: string } }>({ db: section });
+        const second = defineConfig<{ legacy: { host: string } }>({ legacy: section });
         const both = defineConfig<{ db: { host: string }, legacy: { host: string } }>({
             db: section,
             legacy: section,
-        }, { cwd: DATA, files: 'nested.yml' });
+        });
 
-        expect(first.loadSync({ env: {} }).data).toEqual({ db: { host: 'db.example' } });
-        expect(second.loadSync({ env: {} }).data).toEqual({ legacy: { host: 'legacy.example' } });
-        expect(both.loadSync({ env: {} }).data).toEqual({
+        expect(first.loadSync({ env: {}, ...NESTED }).data).toEqual({ db: { host: 'db.example' } });
+        expect(second.loadSync({ env: {}, ...NESTED }).data).toEqual({ legacy: { host: 'legacy.example' } });
+        expect(both.loadSync({ env: {}, ...NESTED }).data).toEqual({
             db: { host: 'db.example' },
             legacy: { host: 'legacy.example' },
         });
@@ -1288,7 +1314,7 @@ describe('nested sections', () => {
                 host: string({ env: 'DB_HOST', required: true }),
                 port: number({ env: 'DB_PORT' }),
             },
-        }, { cwd: DATA, groups: [['db.host', 'db.port']] });
+        }, { groups: [['db.host', 'db.port']] });
 
         const error = await failBoth(config, { env: { DB_PORT: '6000' } });
 
@@ -1318,8 +1344,8 @@ describe('nested sections', () => {
                 host: string({ env: 'DB_HOST', required: true }),
                 port: number({ env: 'DB_PORT' }),
             },
-        }, { cwd: DATA, files: 'nested.yml' });
-        const result = withFile.loadSync({ env: {} });
+        });
+        const result = withFile.loadSync({ env: {}, ...NESTED });
 
         expect(result.data.url).toEqual('postgres://db.example:5432');
         expect(result.unknownKeys).toContain('db.retired');
@@ -1382,9 +1408,9 @@ describe('nested sections', () => {
         const config = defineConfig<{ connection: Connection, db: { connection: Connection } }>({
             connection,
             db: { connection },
-        }, { cwd: DATA, files: 'nested.yml' });
+        });
 
-        expect(config.loadSync({ env: {} }).data).toEqual({
+        expect(config.loadSync({ env: {}, ...NESTED }).data).toEqual({
             connection: { host: 'conn.example' },
             db: { connection: { host: 'default.example' } },
         });
@@ -1405,16 +1431,16 @@ describe('a root schema declared with pathPrefix', () => {
         return defineConfig<Prefixed>(defineSchema<Prefixed>({
             a: text('A'),
             sub: { b: text('B') },
-        }, { pathPrefix: 'app' }), { cwd: DATA, files: 'prefixed-root.yml' });
+        }, { pathPrefix: 'app' }));
     }
 
     it('should place a nested plain section under the root prefix', async () => {
-        const file = await loadBoth(createPrefixed() as unknown as Config<App>, { env: {} });
+        const file = await loadBoth(createPrefixed() as unknown as Config<App>, { env: {}, files: 'prefixed-root.yml' });
 
         expect(file.data).toEqual({ a: 'from-app', sub: { b: 'from-app-sub' } });
         expect(file.unknownKeys).toEqual([]);
 
-        const env = await loadBoth(createPrefixed() as unknown as Config<App>, { env: { B: 'from-env' } });
+        const env = await loadBoth(createPrefixed() as unknown as Config<App>, { env: { B: 'from-env' }, files: 'prefixed-root.yml' });
 
         expect(env.data).toEqual({ a: 'from-app', sub: { b: 'from-env' } });
     });
@@ -1442,18 +1468,19 @@ describe('a synchronous reader answering a promise', () => {
                 description: 'A name.',
                 default: '',
             },
-        }, {
-            cwd: DATA,
-            files: 'base.yml',
-            readSync: () => rejection,
         });
 
-        const error = catchSync(() => config.loadSync({ env: {} }));
+        const error = catchSync(() => config.loadSync({
+            env: {},
+            cwd: DATA,
+            files: 'base.yml',
+            read: () => rejection,
+        }));
 
         expect(error).toBeInstanceOf(LoadError);
         expect((error as LoadError).path).toEqual(path.join(DATA, 'base.yml'));
         expect(((error as LoadError).cause as Error).message)
-            .toEqual('The synchronous reader returned a promise; readSync must return the parsed file.');
+            .toEqual('The synchronous reader returned a promise; it must return the parsed file.');
     });
 });
 
@@ -1532,10 +1559,10 @@ describe('a config file that cannot be accessed', () => {
                     description: 'A name.',
                     default: '',
                 },
-            }, { files: file });
+            });
 
-            const sync = catchSync(() => config.loadSync({ env: {} }));
-            const async = await config.load({ env: {} }).catch((error: unknown) => error);
+            const sync = catchSync(() => config.loadSync({ env: {}, files: file }));
+            const async = await config.load({ env: {}, files: file }).catch((error: unknown) => error);
 
             for (const error of [sync, async]) {
                 expect(error).toBeInstanceOf(LoadError);
@@ -1555,9 +1582,9 @@ describe('a config file that cannot be accessed', () => {
                 description: 'A name.',
                 default: 'default',
             },
-        }, { cwd: DATA, files: ['secret.txt/app.json', 'missing.json'] });
+        });
 
-        const result = await loadBoth(config as unknown as Config<App>, { env: {} });
+        const result = await loadBoth(config as unknown as Config<App>, { env: {}, files: ['secret.txt/app.json', 'missing.json'] });
 
         expect(result.files).toEqual([]);
         expect(result.data).toEqual({ name: 'default' });
@@ -1578,11 +1605,11 @@ describe('keys named like inherited members', () => {
         ...extra,
     });
 
-    const createInherited = (options: ConfigOptions = {}) => defineConfig<Inherited>({
+    const createInherited = () => defineConfig<Inherited>({
         toString: entry('configured', { env: 'TO_STRING' }),
         hasOwnProperty: entry('own'),
         section: { valueOf: entry('nested', { env: 'VALUE_OF' }) },
-    }, { cwd: DATA, ...options });
+    });
 
     it('should keep the default when nothing supplies the key', async () => {
         const result = await loadBoth(createInherited() as unknown as Config<App>, { env: {} });
@@ -1599,8 +1626,9 @@ describe('keys named like inherited members', () => {
 
         expect(env.data).toMatchObject({ toString: 'from-env', section: { valueOf: 'from-env' } });
 
-        const file = await loadBoth(createInherited({ files: 'inherited.json' }) as unknown as Config<App>, {
+        const file = await loadBoth(createInherited() as unknown as Config<App>, {
             env: {},
+            files: 'inherited.json',
             overrides: { hasOwnProperty: 'override' } as unknown as ConfigLoadOptions<App>['overrides'],
         });
 
@@ -1676,9 +1704,14 @@ describe('JSON Schema default isolation', () => {
 describe('result isolation', () => {
     it('should return pristine values after a result was mutated', async () => {
         const overrides = { tags: { tier: 'gold' } };
-        const config = createConfig({ files: 'base.yml' });
+        const config = createConfig();
 
-        const first = await config.load({ env: {}, overrides });
+        const first = await config.load({
+            env: {},
+            cwd: DATA,
+            files: 'base.yml',
+            overrides,
+        });
 
         first.data.tags.tier = 'mutated';
         first.data.server.host = 'mutated';
@@ -1687,7 +1720,11 @@ describe('result isolation', () => {
 
         expect(overrides).toEqual({ tags: { tier: 'gold' } });
 
-        const second = await loadBoth(config, { env: {}, overrides });
+        const second = await loadBoth(config, {
+            env: {}, 
+            files: 'base.yml', 
+            overrides, 
+        });
 
         expect(second.data.tags).toEqual({ tier: 'gold' });
         expect(second.data.tags).not.toBe(overrides.tags);
@@ -1758,13 +1795,14 @@ describe('result isolation', () => {
                 description: 'A self-referencing value.',
                 default: { list: [] },
             },
-        }, {
-            cwd: DATA,
-            files: 'module.mjs',
-            readSync: () => ({ tree }),
         });
 
-        const result = config.loadSync({ env: {} });
+        const result = config.loadSync({
+            env: {},
+            cwd: DATA,
+            files: 'module.mjs',
+            read: () => ({ tree }),
+        });
 
         expect(result.data.tree).not.toBe(tree);
         expect(result.data.tree.self).toBe(result.data.tree);

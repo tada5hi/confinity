@@ -6,6 +6,7 @@
  */
 
 import { Envix, InvalidValueError, envix } from 'envix';
+import type { IEnvix } from 'envix';
 import process from 'node:process';
 import { Container, isObject } from 'validup';
 import type { Result, ValidupError } from 'validup';
@@ -41,8 +42,6 @@ import type {
     ConfigLoadSyncOptions,
     ConfigOptions,
     IConfig,
-    Reader,
-    ReaderSync,
 } from './types';
 
 /**
@@ -153,13 +152,13 @@ function hasValueAt(data: unknown, keys: string[]) : boolean {
     return typeof node !== 'undefined';
 }
 
-function toEnvix(input: ConfigLoadBaseOptions<unknown>['env']) : Envix {
+function toEnvix(input: ConfigLoadBaseOptions<unknown>['env']) : IEnvix {
     if (!input) {
         return envix;
     }
 
     if (typeof input.read === 'function') {
-        return input as Envix;
+        return input as IEnvix;
     }
 
     const record = input as Record<string, string | undefined>;
@@ -220,29 +219,14 @@ function flattenIssues(issues: Issue[], output: Issue[] = []) : Issue[] {
 export class Config<T> implements IConfig<T> {
     readonly schema : SchemaInput<T>;
 
-    protected readonly cwd : string;
-
-    protected readonly files : string[];
-
     protected readonly groups : ConfigKey[][];
 
     protected readonly keys : ConfigKey[];
-
-    protected readonly read : Reader | undefined;
-
-    protected readonly readSync : ReaderSync | undefined;
 
     protected readonly container : Container;
 
     constructor(schema: SchemaInput<T>, options: ConfigOptions = {}) {
         this.schema = prepareSchema(schema);
-        this.cwd = options.cwd ?? process.cwd();
-
-        this.files = typeof options.files === 'string' ? [options.files] : options.files ?? [];
-
-        this.read = options.read;
-        this.readSync = options.readSync;
-
         this.keys = collectKeys(this.schema);
 
         assertDistinctPaths(this.keys);
@@ -259,16 +243,16 @@ export class Config<T> implements IConfig<T> {
     }
 
     async load(options: ConfigLoadOptions<T> = {}) : Promise<ConfigLoadResult<T>> {
-        const cwd = options.cwd ?? this.cwd;
-        const documents = await readConfigFiles(options.files ?? this.files, { cwd, read: options.read ?? this.read });
+        const cwd = options.cwd ?? process.cwd();
+        const documents = await readConfigFiles(options.files ?? [], { cwd, read: options.read });
         const sources = this.readSources(documents, options, cwd);
 
         return this.complete(sources, await this.container.safeRun(sources.merged));
     }
 
     loadSync(options: ConfigLoadSyncOptions<T> = {}) : ConfigLoadResult<T> {
-        const cwd = options.cwd ?? this.cwd;
-        const documents = readConfigFilesSync(options.files ?? this.files, { cwd, read: options.read ?? this.readSync });
+        const cwd = options.cwd ?? process.cwd();
+        const documents = readConfigFilesSync(options.files ?? [], { cwd, read: options.read });
         const sources = this.readSources(documents, options, cwd);
 
         return this.complete(sources, this.container.safeRunSync(sources.merged));
@@ -315,7 +299,7 @@ export class Config<T> implements IConfig<T> {
     protected readSources(
         documents: ConfigDocument[],
         options: ConfigLoadBaseOptions<T>,
-        cwd: string = this.cwd,
+        cwd: string,
     ) : ConfigSources<T> {
         // copied, so a validator or resolver mutating a value it was handed
         // cannot change the default the next load starts from

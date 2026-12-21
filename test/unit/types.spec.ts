@@ -83,6 +83,17 @@ function declarations() {
     // @ts-expect-error an override shaped unlike the config
     config.loadSync({ overrides: { port: 'x' } });
 
+    // files, cwd and the reader belong to the load, not the declaration
+    // @ts-expect-error files is not a definition option
+    defineConfig<App>({ name: text, port: count }, { files: 'x' });
+
+    void config.load({
+        files: 'x', 
+        cwd: '.', 
+        read: async () => ({}), 
+    });
+    config.loadSync({ read: () => ({}) });
+
     // a plain nested section
     defineConfig<{ db: { host: string, port: number } }>({ db: { host: text, port: count } });
 

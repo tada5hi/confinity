@@ -15,7 +15,7 @@ v3 replaces the store API with a declared configuration. In v2 you loaded files 
 | `FSStore`, `Store`                                          | `defineConfig(schema, options)` returns a `Config`; `load()` / `loadSync()` read everything. |
 | `Container` (read-only view)                                | Hand out the `data` that `load()` returns. It is a copy, so a consumer cannot change the config through it. |
 | `store.get(key)` / `store.getSync(key)` / `store.has(key)`  | Plain property access on the typed `data`.                                                  |
-| `NamingScheme`, `INamingScheme`, `prefix` / `suffix` / `extensions` discovery | `ConfigOptions.files`: the files are named, in order. Nothing is discovered.  |
+| `NamingScheme`, `INamingScheme`, `prefix` / `suffix` / `extensions` discovery | `load({ files })`: the files are named, in order. Nothing is discovered.  |
 | Namespaces from file names (`project.server.conf` answering `server.*`) | Every file is read from its root. Nest the keys in the file (`server: { … }`) and nest the section in `defineConfig` (`server: { host: …, port: … }`); an entry can also spell an explicit `path`. |
 | `DATA_EXTENSIONS`, `MODULE_EXTENSIONS`, `DEFAULT_EXTENSIONS` | Removed with discovery: a module file is only executed if you name it in `files`.         |
 | `ElementError`, `store.add(element)`                        | Removed. Values set in code go in `load({ overrides })`.                                   |
@@ -23,7 +23,7 @@ v3 replaces the store API with a declared configuration. In v2 you loaded files 
 | `store.reset()`, lazy memoized `get`                        | Removed. Every `load()` reads the sources afresh.                                          |
 | `mergeFn` (custom merge)                                    | Removed. The merge follows the schema: sections merge key by key, every other value is replaced whole. |
 | `onError: 'skip'`                                           | Removed. A missing file is skipped; a file that exists but cannot be parsed throws a `LoadError`. |
-| `Reader` / `ReaderSync` (store options `read` / `readSync`) | Same names and shapes, now `ConfigOptions.read` / `ConfigOptions.readSync`.                 |
+| `Reader` / `ReaderSync` (store options `read` / `readSync`) | Same shapes, now the `read` option of `load()` (a `Reader`) and of `loadSync()` (a `ReaderSync`).                 |
 | Types `IStore`, `ReadableStore`, `Resolution`, `Element`, `MergeFn`, `LoadErrorMode`, `StoreOptions`, `NamingOptions`, `FSStoreOptions` | Removed. See `ConfigOptions`, `ConfigLoadOptions`, `ConfigLoadResult`. |
 
 `ConfinityError`, `OptionsError` and `LoadError` remain. `ConfigError` is new: it collects every problem of one load.
@@ -66,9 +66,9 @@ const config = defineConfig<AppConfig>({
             env: 'PORT',
         },
     },
-}, { cwd: 'config', files: ['project.conf', 'project.local.conf'] });
+});
 
-const { data } = await config.load();
+const { data } = await config.load({ cwd: 'config', files: ['project.conf', 'project.local.conf'] });
 data.server.port;            // number, validated
 ```
 

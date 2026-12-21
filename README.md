@@ -126,9 +126,9 @@ const config = defineConfig<AppConfig, 'token'>({
             env: 'DB_PORT',
         },
     },
-}, { files: ['app.yml', 'app.local.yml'] });
+});
 
-const { data, files, unknownKeys } = await config.load();
+const { data, files, unknownKeys } = await config.load({ files: ['app.yml', 'app.local.yml'] });
 
 data.port; // → number, from PORT, else app.local.yml, else app.yml, else 3000
 ```
@@ -141,16 +141,23 @@ data.port; // → number, from PORT, else app.local.yml, else app.yml, else 3000
 | `files`       | The absolute paths of the files that contributed, in order. A file that does not exist is skipped and absent here. |
 | `unknownKeys` | Document paths the files hold that no key claims, each once, e.g. a key at a retired location. |
 
-`loadSync()` does the same synchronously; it needs synchronous validators (an async one makes it throw validup's `RunSyncViolationError`). Both accept `{ env, overrides }` (and `files` / `cwd` / `read`, see [Config Files](#-config-files)):
+`loadSync()` does the same synchronously; it needs synchronous validators (an async one makes it throw validup's `RunSyncViolationError`). Both take the same options, everything about one run:
 
 ```typescript
 const result = config.loadSync({
-    env: { NODE_ENV: 'production', TOKEN: 'a-long-secret' }, // a record, or an envix `Envix`
+    files: 'app.yml',
+    env: { NODE_ENV: 'production', TOKEN: 'a-long-secret' }, // a record, or an envix `IEnvix`
     overrides: { port: 8080 },                                 // highest precedence
 });
 ```
 
-`env` defaults to the process environment.
+| Option      | Type                               | Default               | Description                                                                 |
+|-------------|------------------------------------|-----------------------|-----------------------------------------------------------------------------|
+| `files`     | `string \| string[]`               | none                  | Config files, lowest precedence first. Relative paths resolve against `cwd`. |
+| `cwd`       | `string`                           | `process.cwd()`       | Base directory for relative config files and `*_FILE` paths.               |
+| `env`       | `IEnvix` \| `Record<string, string>` | the process environment | Where environment variables are read from.                               |
+| `overrides` | `DeepPartial<T>`                   | none                  | Values set in code, shaped like the config.                                 |
+| `read`      | `Reader` / `ReaderSync`            | locter's              | Parses a file: async on `load()`, synchronous on `loadSync()`.              |
 
 ## 🧾 Declaring Keys
 
@@ -169,15 +176,7 @@ const result = config.loadSync({
 | `resolve`     | `({ value, get }) => T[K]`                | Derives the value after the sources merged.                                 |
 | `required`    | `true` \| `{ when: ({ get }) => boolean }` | A source must supply the key (always, or when `when` answers `true`).      |
 
-`ConfigOptions`, the second argument:
-
-| Option     | Type                   | Default             | Description                                                                 |
-|------------|------------------------|---------------------|-----------------------------------------------------------------------------|
-| `files`    | `string \| string[]`   | none                | Config files, lowest precedence first. Relative paths resolve against `cwd`. |
-| `cwd`      | `string`               | `process.cwd()`     | Base directory for relative config files and `*_FILE` paths.               |
-| `groups`   | `string[][]`           | none                | Keys set all together or not at all, by document path.                    |
-| `read`     | `Reader`               | locter's `read`     | Parses a file for `load()`.                                                 |
-| `readSync` | `ReaderSync`           | locter's `readSync` | Parses a file for `loadSync()`.                                             |
+`ConfigOptions`, the second argument, holds what spans keys: `groups` (`string[][]`), keys set all together or not at all, by document path; see [Groups](#-groups). Files, the working directory and the reader belong to a load, not to the declaration.
 
 A declaration that can never work throws an `OptionsError` in `defineConfig`: an `env` no reader can be inferred for, `envFile` without `env`, a group path the config does not declare, a group of fewer than two paths.
 
@@ -256,7 +255,7 @@ The declaration is a non-enumerable `SCHEMA_SYMBOL` marker, so a spread (`{ ...d
 Lowest precedence first:
 
 1. **Defaults** — each entry's `default` (a function default is called).
-2. **Files** — `options.files`, in the order given.
+2. **Files** — `load({ files })`, in the order given.
 3. **Environment** — each entry's `env` (and `<env>_FILE`).
 4. **Overrides** — `load({ overrides })`, shaped like the config.
 
@@ -268,13 +267,7 @@ Files are parsed by [locter](https://github.com/tada5hi/locter): `.json`, `.yml`
 
 A file is read at each key's `path`; `unknownKeys` lists everything else it holds, walking no deeper than the schema does. A key starting with `x-` is never reported, so a file can carry extension keys for other tools.
 
-`load` / `loadSync` also take `files`, `cwd` and `read`, for what is only known at run time (a `--config` flag). They replace what the config was defined with for that call; `files` is never appended to the defined list. `read` is an async `Reader` on `load` and a `ReaderSync` on `loadSync`:
-
-```typescript
-const { data } = await config.load({ files: argv.config });
-```
-
-To parse with something else, pass `read` / `readSync`:
+To parse with something else, pass `read` to the load (an async `Reader` on `load`, a `ReaderSync` on `loadSync`):
 
 ```typescript
 import { readFile } from 'node:fs/promises';
@@ -283,6 +276,9 @@ import type { Reader, ReaderSync } from 'confinity';
 
 const read: Reader = async (filePath) => JSON.parse(await readFile(filePath, 'utf8'));
 const readSync: ReaderSync = (filePath) => JSON.parse(readFileSync(filePath, 'utf8'));
+
+await config.load({ files: 'app.json', read });
+config.loadSync({ files: 'app.json', read: readSync });
 ```
 
 `readConfigFiles` / `readConfigFilesSync` are that file step on its own, for a caller that needs the whole document and not only the keys a schema declares (to hand a section to another tool, say). They follow the same rules and answer one `{ file, data }` per file that exists and holds an object:
@@ -418,7 +414,7 @@ The result is a JSON Schema **draft 2020-12** document shaped like the config fi
 | `isSchemaEntryInput(value)`                     | Whether a value is an entry (a validator and a description).             |
 | `isSchemaInput(value)`                          | Whether a value is a schema declared by `defineSchema`.                  |
 
-`source` is an envix `Envix` (default: the process environment).
+`source` is an envix `IEnvix`, e.g. an `Envix` instance (default: the process environment).
 
 The root handed to a pass may be a plain object; only a section nested in it has to be declared with `defineSchema` (a spread copies no declaration), and an entry without a `path` is read at its own key name. Keep shared entries in constants and compose a selection from them:
 

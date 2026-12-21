@@ -138,7 +138,7 @@ export function readConfigFilesSync(
         if (isThenable(raw)) {
             raw.then(undefined, () => undefined);
 
-            throw new LoadError(file, { cause: new Error('The synchronous reader returned a promise; readSync must return the parsed file.') });
+            throw new LoadError(file, { cause: new Error('The synchronous reader returned a promise; it must return the parsed file.') });
         }
 
         addDocument(documents, file, raw);

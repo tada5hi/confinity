@@ -27,7 +27,7 @@ npm run lint           # eslint (flat config, incl. agent-doc rules)  (lint:fix 
 | Dependency | Role                                                                                  |
 |------------|---------------------------------------------------------------------------------------|
 | `validup`  | Validation: every entry's `validator` is a validup validator, mounted on a validup `Container`; `describe()` supplies JSON Schema; `isObject`/`isValidator` guards. |
-| `envix`    | Environment access (`Envix`, `envix`), the value converters behind the readers, and the `InvalidValueError` / `NotSetError` the readers and `assertSchemaRequired` throw. |
+| `envix`    | Environment access (the `IEnvix` contract, `Envix`, `envix`), the value converters behind the readers, and the `InvalidValueError` / `NotSetError` the readers and `assertSchemaRequired` throw. |
 | `locter`   | Parsing of config files (`read` / `readSync`, the default readers) and module detection (`isModuleRecord`). |
 
 `validup` is a regular dependency. zod is **not** a dependency: `zod` and `@validup/zod` are devDependencies used by the tests only, and no file in `src/` imports them.

@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { Envix } from 'envix';
+import type { IEnvix } from 'envix';
 import type { SchemaJSONSchemaOptions } from '../json-schema/types';
 import type { SchemaInput } from '../schema/types';
 
@@ -23,34 +23,11 @@ export type ReaderSync = (filePath: string) => unknown;
 
 export type ConfigOptions = {
     /**
-     * The directory a relative file path (a config file, a `*_FILE` secret)
-     * is resolved against.
-     *
-     * default: process.cwd()
-     */
-    cwd?: string,
-    /**
-     * The config files, lowest precedence first. One that does not exist is
-     * skipped; one that exists but cannot be accessed or read throws a
-     * `LoadError`.
-     *
-     * default: none
-     */
-    files?: string | string[],
-    /**
      * Keys that are set all together or not at all, each inner list naming
      * them by absolute document path. Only a file, the environment and the
      * overrides set a key; a default does not.
      */
-    groups?: string[][],
-    /**
-     * default: locter's `read`
-     */
-    read?: Reader,
-    /**
-     * default: locter's `readSync`
-     */
-    readSync?: ReaderSync
+    groups?: string[][]
 };
 
 /**
@@ -103,22 +80,27 @@ export type DeepPartial<T> = T extends readonly unknown[] ?
  */
 export type ConfigLoadBaseOptions<T> = {
     /**
-     * Replaces the `cwd` the config was defined with, for this load: the
-     * directory its files and `*_FILE` secrets are resolved against.
+     * The directory a relative file path (a config file, a `*_FILE` secret)
+     * is resolved against.
+     *
+     * default: process.cwd()
      */
     cwd?: string,
     /**
-     * Replaces (never extends) the `files` the config was defined with, for
-     * this load. Lowest precedence first.
+     * The config files, lowest precedence first. One that does not exist is
+     * skipped; one that exists but cannot be accessed or read throws a
+     * `LoadError`.
+     *
+     * default: none
      */
     files?: string | string[],
     /**
-     * Where environment variables are read from: an `Envix` instance, or a
+     * Where environment variables are read from: an envix `IEnvix` (an `Envix` instance), or a
      * plain record of them.
      *
      * default: the process environment
      */
-    env?: Envix | Record<string, string | undefined>,
+    env?: IEnvix | Record<string, string | undefined>,
     /**
      * Values set in code, shaped like the config. The highest precedence.
      */
@@ -127,14 +109,14 @@ export type ConfigLoadBaseOptions<T> = {
 
 export type ConfigLoadOptions<T> = ConfigLoadBaseOptions<T> & {
     /**
-     * Replaces the `read` the config was defined with, for this load.
+     * default: locter's `read`
      */
     read?: Reader
 };
 
 export type ConfigLoadSyncOptions<T> = ConfigLoadBaseOptions<T> & {
     /**
-     * Replaces the `readSync` the config was defined with, for this load.
+     * default: locter's `readSync`
      */
     read?: ReaderSync
 };

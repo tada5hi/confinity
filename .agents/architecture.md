@@ -30,8 +30,8 @@ An **entry** is an object with a `validator` (a validup `Validator` descriptor, 
 ### Files (`readConfigFiles[Sync]`, then `readSchemaFromFileTree`)
 
 - `Config.load` / `loadSync` call the exported `readConfigFiles` / `readConfigFilesSync` (`src/config/read.ts`), which answer one `ConfigDocument` (`{ file, data }`) per file holding an object.
-- `files` are resolved against `cwd`, deduplicated, kept in order. Both come from the load options when given there, else from the `defineConfig` options (a load's `files` replaces the defined list; a load's `cwd` also re-resolves the defined files and the `*_FILE` secrets). A file that does not exist (`ENOENT`, or `ENOTDIR` for a parent that is a file) is skipped and absent from `result.files`; any other `fs.promises.access` / `fs.accessSync` failure (e.g. `EACCES`) throws `LoadError` with the fs error as `cause`.
-- The reader (the load's `read`, else the defined `read` / `readSync`, default locter's) is wrapped: a throw or a rejection becomes `LoadError(path, { cause })`, and so does a synchronous reader answering a promise.
+- `files`, `cwd` and `read` are load options (`defineConfig` takes only `groups`): the declaration says what the config is, a load says where one run reads it from. `files` are resolved against `cwd` (default `process.cwd()`), deduplicated, kept in order; no `files` reads no file. A file that does not exist (`ENOENT`, or `ENOTDIR` for a parent that is a file) is skipped and absent from `result.files`; any other `fs.promises.access` / `fs.accessSync` failure (e.g. `EACCES`) throws `LoadError` with the fs error as `cause`.
+- The reader (the load's `read`, default locter's `read` / `readSync`) is wrapped: a throw or a rejection becomes `LoadError(path, { cause })`, and so does a synchronous reader answering a promise.
 - A module's `default` export is unwrapped `default` export when the value is a locter module record or a module namespace object (never because a `default` key exists); anything that is not an object is skipped, and the document is `sanitize`d.
 - `readSchemaFromFileTree` reads each entry at its path (own properties only); a section the document does not spell stays absent. `findUnknownSchemaPaths` lists document paths no entry claims, walking no deeper than the schema and ignoring `x-` keys.
 
@@ -41,7 +41,7 @@ An **entry** is an object with a `validator` (a validup `Validator` descriptor, 
 - `envFile: true` also reads `<env>_FILE`: set and not blank, it names a file (relative to `cwd`) whose content, minus one trailing `\n` / `\r\n`, is the raw value. Both variables set (non-blank), or an unreadable file, throw envix `InvalidValueError`.
 - `blank: 'reject'` refuses a set but blank raw value before the reader runs (naming the variable, or the file named by `X_FILE`). Otherwise every reader answers `undefined` for an empty value and the key falls through to lower sources.
 - Readers throw envix `InvalidValueError` naming the variable in `keys`, never the value. `readEnvInt` accepts plain decimal integers only; `readEnvNumber` accepts decimals and exponent notation, rejects hex and `Infinity`.
-- `safeReadSchemaFromEnv` collects read failures into `failures` (each `{ path, env, error }`); a `ConfinityError` (a declaration error) still throws. `readSchemaFromEnv` throws the first failure. The source is an `Envix`; `Config` builds one from a plain record via `toEnvix`.
+- `safeReadSchemaFromEnv` collects read failures into `failures` (each `{ path, env, error }`); a `ConfinityError` (a declaration error) still throws. `readSchemaFromEnv` throws the first failure. The source is an envix `IEnvix`; `Config` builds one from a plain record via `toEnvix`.
 
 ### Merge (`mergeSchemaData`)
 
