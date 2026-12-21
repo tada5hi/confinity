@@ -416,6 +416,8 @@ The result is a JSON Schema **draft 2020-12** document shaped like the config fi
 
 `source` is an envix `IEnvix`, e.g. an `Envix` instance (default: the process environment).
 
+Every pass that addresses a document by path (`readSchemaFromFileTree`, `findUnknownSchemaPaths`, `resolveSchemaData`, `findSchemaRequiredMissing`, `assertSchemaRequired`, `buildSchemaJSONSchema`) throws an `OptionsError` when two keys claim one path, or one key is read through a location another holds a value at; the defaults, environment, merge and mount passes address values by key, so one key name in two sections is fine there.
+
 The root handed to a pass may be a plain object; only a section nested in it has to be declared with `defineSchema` (a spread copies no declaration), and an entry without a `path` is read at its own key name. Keep shared entries in constants and compose a selection from them:
 
 ```typescript

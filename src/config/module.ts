@@ -8,19 +8,15 @@
 import { Envix, InvalidValueError, envix } from 'envix';
 import type { IEnvix } from 'envix';
 import process from 'node:process';
-import { Container, isObject } from 'validup';
+import { Container } from 'validup';
 import type { Result, ValidupError } from 'validup';
-import { isSchemaEntryInput } from '../entry/check';
 import { assertSchemaEntryEnv } from '../entry/env';
 import type { ConfigIssue } from '../errors';
 import { ConfigError, OptionsError } from '../errors';
 import { buildSchemaJSONSchema } from '../json-schema/module';
-import type {
-    SchemaEntryInput,
-    SchemaInput,
-    SchemaRequiredMissing,
-    SchemaRequiredSource,
-} from '../schema/types';
+import type { SchemaInput, SchemaRequiredSource } from '../schema/types';
+import type { SchemaKey } from '../schema/walk';
+import { indexSchema } from '../schema/walk';
 import { buildSchemaDefaults } from '../source/defaults';
 import { safeReadSchemaFromEnv } from '../source/env';
 import { findUnknownSchemaPaths, readSchemaFromFileTree } from '../source/file';
@@ -28,11 +24,11 @@ import { mergeSchemaData } from '../source/merge';
 import { resolveSchemaData } from '../source/resolve';
 import type { SchemaEnvFailure } from '../source/types';
 import { mountSchema } from '../validation/module';
+import { createSchemaPresence, findSchemaGroupMissing } from '../validation/presence';
 import { findRequiredMissing } from '../validation/required';
-import { copy } from './copy';
+import { copy, sanitize } from '../utils/copy';
 import { prepareSchema } from './prepare';
 import { readConfigFiles, readConfigFilesSync } from './read';
-import { sanitize } from './sanitize';
 import type {
     ConfigDocument,
     ConfigJSONSchemaOptions,
@@ -44,17 +40,7 @@ import type {
     IConfig,
 } from './types';
 
-/**
- * One key of the schema: where its value sits in the config (`keys`) and in
- * the document (`path`). The two differ whenever an entry spells a path.
- */
 type Issue = ValidupError['issues'][number];
-
-type ConfigKey = {
-    keys: string[],
-    path: string,
-    entry: SchemaEntryInput<any, any>
-};
 
 /**
  * Everything the sources produced, before validation.
@@ -66,70 +52,6 @@ type ConfigSources<T> = {
     files: string[],
     unknownKeys: string[]
 };
-
-function collectKeys<T>(
-    schema: SchemaInput<T>,
-    parents: string[] = [],
-    output: ConfigKey[] = [],
-) : ConfigKey[] {
-    const names = Object.keys(schema) as (keyof T)[];
-
-    for (const key of names) {
-        const entry = schema[key];
-        const name = key as string;
-
-        if (isSchemaEntryInput(entry)) {
-            output.push({
-                keys: [...parents, name],
-                path: entry.path || name,
-                entry,
-            });
-
-            continue;
-        }
-
-        // prepareSchema left nothing but entries and declared sections
-        collectKeys<any>(entry as SchemaInput<any>, [...parents, name], output);
-    }
-
-    return output;
-}
-
-/**
- * Two keys reading one document location, or one reading through a location
- * another holds a value at, would silently shadow each other in every pass.
- */
-function assertDistinctPaths(keys: ConfigKey[]) : void {
-    const leaves = new Map<string, ConfigKey>();
-
-    for (const key of keys) {
-        const other = leaves.get(key.path);
-
-        if (other) {
-            throw new OptionsError(
-                `The config keys at "${other.keys.join('.')}" and "${key.keys.join('.')}" both claim the document path "${key.path}".`,
-            );
-        }
-
-        leaves.set(key.path, key);
-    }
-
-    for (const key of keys) {
-        const segments = key.path.split('.');
-
-        for (let i = 1; i < segments.length; i++) {
-            const walked = segments.slice(0, i).join('.');
-            const holder = leaves.get(walked);
-
-            if (holder) {
-                throw new OptionsError(
-                    `The config key at "${key.keys.join('.')}" is read from "${key.path}", ` +
-                    `but the key at "${holder.keys.join('.')}" holds a value at "${walked}".`,
-                );
-            }
-        }
-    }
-}
 
 const CONFIG_OPTION_KEYS = ['groups'];
 
@@ -148,25 +70,8 @@ function assertOptionKeys(options: object, allowed: string[], target: string) : 
     }
 }
 
-function describeKey(key: ConfigKey) : Pick<ConfigIssue, 'path' | 'env'> {
+function describeKey(key: SchemaKey) : Pick<ConfigIssue, 'path' | 'env'> {
     return key.entry.env ? { path: key.path, env: key.entry.env } : { path: key.path };
-}
-
-/**
- * Own properties only, like every other read of a document.
- */
-function hasValueAt(data: unknown, keys: string[]) : boolean {
-    let node = data;
-
-    for (const key of keys) {
-        if (!isObject(node) || !Object.hasOwn(node, key)) {
-            return false;
-        }
-
-        node = node[key];
-    }
-
-    return typeof node !== 'undefined';
 }
 
 function toEnvix(input: ConfigLoadBaseOptions<unknown>['env']) : IEnvix {
@@ -236,9 +141,9 @@ function flattenIssues(issues: Issue[], output: Issue[] = []) : Issue[] {
 export class Config<T> implements IConfig<T> {
     readonly schema : SchemaInput<T>;
 
-    protected readonly groups : ConfigKey[][];
+    protected readonly groups : SchemaKey[][];
 
-    protected readonly keys : ConfigKey[];
+    protected readonly keys : SchemaKey[];
 
     protected readonly container : Container;
 
@@ -246,9 +151,7 @@ export class Config<T> implements IConfig<T> {
         assertOptionKeys(options, CONFIG_OPTION_KEYS, 'defineConfig');
 
         this.schema = prepareSchema(schema);
-        this.keys = collectKeys(this.schema);
-
-        assertDistinctPaths(this.keys);
+        this.keys = indexSchema(this.schema);
 
         for (const key of this.keys) {
             assertSchemaEntryEnv(key.entry, key.keys.at(-1));
@@ -292,7 +195,7 @@ export class Config<T> implements IConfig<T> {
      * there are at least two of them, since one key is set together with
      * nothing.
      */
-    protected toGroup(input: string[]) : ConfigKey[] {
+    protected toGroup(input: string[]) : SchemaKey[] {
         const paths = [...new Set(input)];
 
         if (paths.length < 2) {
@@ -324,9 +227,7 @@ export class Config<T> implements IConfig<T> {
         options: ConfigLoadBaseOptions<T>,
         cwd: string,
     ) : ConfigSources<T> {
-        // copied, so a validator or resolver mutating a value it was handed
-        // cannot change the default the next load starts from
-        const defaults = copy(buildSchemaDefaults(this.schema));
+        const defaults = buildSchemaDefaults(this.schema);
 
         const file = mergeSchemaData(
             this.schema,
@@ -339,11 +240,11 @@ export class Config<T> implements IConfig<T> {
 
         const env = safeReadSchemaFromEnv(this.schema, toEnvix(options.env), { cwd });
 
-        // a JSON variable and an override built from parsed input can carry
-        // the same keys a file can
+        // an override built from parsed input can carry the same keys a
+        // file can
         const source : SchemaRequiredSource<T> = {
             file,
-            env: sanitize(env.data),
+            env: env.data,
             overrides: sanitize(options.overrides ?? {}) as Partial<T>,
         };
 
@@ -398,11 +299,14 @@ export class Config<T> implements IConfig<T> {
             }
         }
 
-        for (const missing of this.findMissing(data, sources.source, !result.success)) {
-            if (unreadable.has(missing.path)) {
-                continue;
-            }
+        const presence = createSchemaPresence(sources.source, unreadable);
 
+        // A `when` reads the document through its resolvers, and when
+        // validation refused it, that is an UNVALIDATED document, over which
+        // one of them may well throw: that failure says nothing new, so only
+        // that key's check is dropped. An unreadable variable alone leaves a
+        // validated document behind, so a `when` throwing over it propagates.
+        for (const missing of findRequiredMissing(this.schema, data, presence, !result.success)) {
             issues.push({
                 ...missing,
                 code: 'required',
@@ -410,22 +314,12 @@ export class Config<T> implements IConfig<T> {
             });
         }
 
-        for (const group of this.groups) {
-            const absent = group.filter((key) => !(unreadable.has(key.path) || this.isSupplied(key, sources.source)));
-
-            if (absent.length === 0 || absent.length === group.length) {
-                continue;
-            }
-
-            for (const key of absent) {
-                const others = group.filter((other) => other !== key);
-
-                issues.push({
-                    ...describeKey(key),
-                    code: 'group',
-                    message: `must be set together with ${others.map((other) => `"${other.path}"`).join(', ')}.`,
-                });
-            }
+        for (const { key, others } of findSchemaGroupMissing(this.groups, presence)) {
+            issues.push({
+                ...describeKey(key),
+                code: 'group',
+                message: `must be set together with ${others.map((other) => `"${other.path}"`).join(', ')}.`,
+            });
         }
 
         if (issues.length > 0) {
@@ -437,31 +331,6 @@ export class Config<T> implements IConfig<T> {
             files: sources.files,
             unknownKeys: sources.unknownKeys,
         };
-    }
-
-    /**
-     * The required keys no source supplied. A `when` reads the document
-     * through its resolvers, and when validation refused the document, that
-     * is an UNVALIDATED document, over which one of them may well throw: that
-     * failure says nothing new, so only that key's check is dropped and every
-     * other required key is still checked. An unreadable variable alone
-     * leaves a validated document behind, so a `when` throwing over it is a
-     * fault of its own and propagates.
-     */
-    protected findMissing(
-        data: Partial<T>,
-        source: SchemaRequiredSource<T>,
-        unvalidated: boolean,
-    ) : SchemaRequiredMissing[] {
-        return findRequiredMissing(this.schema, data, { source }, unvalidated);
-    }
-
-    /**
-     * Whether a file, the environment or the overrides set the key. A
-     * default never does.
-     */
-    protected isSupplied(key: ConfigKey, source: SchemaRequiredSource<T>) : boolean {
-        return [source.file, source.env, source.overrides].some((data) => hasValueAt(data, key.keys));
     }
 
     /**

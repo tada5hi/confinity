@@ -6,8 +6,7 @@
  */
 
 import type { SchemaInput } from '../schema/types';
-import { isSchemaEntryInput } from '../entry/check';
-import { assertSchemaValue, isSchemaInput } from '../schema/check';
+import { indexSchema, visitSchema } from '../schema/walk';
 
 function isRecord(value: unknown) : value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -46,80 +45,40 @@ export function readSchemaFromFileTree<T>(
     tree: unknown,
     schema: SchemaInput<T>,
 ) : Partial<T> {
+    indexSchema(schema);
+
     if (!isRecord(tree)) {
         return {};
     }
 
+    return readTree(tree, schema);
+}
+
+function readTree<T>(
+    tree: Record<string, unknown>,
+    schema: SchemaInput<T>,
+) : Partial<T> {
     const data : Record<string, unknown> = {};
 
-    const keys = Object.keys(schema) as (keyof T)[];
-
-    for (const key of keys) {
-        const entry = schema[key];
-
-        if (isSchemaEntryInput(entry)) {
-            const value = readTreePath(tree, entry.path || (key as string));
+    visitSchema(schema, {
+        entry: (name, _entry, path) => {
+            const value = readTreePath(tree, path);
 
             if (typeof value !== 'undefined') {
-                data[key as string] = value;
+                data[name] = value;
             }
-
-            continue;
-        }
-
-        if (isSchemaInput(entry)) {
-            const value = readSchemaFromFileTree<any>(tree, entry);
+        },
+        section: (name, section) => {
+            const value = readTree(tree, section);
 
             // a section the document does not spell stays absent, like a key
             if (Object.keys(value).length > 0) {
-                data[key as string] = value;
+                data[name] = value;
             }
-
-            continue;
-        }
-
-        assertSchemaValue(key as string);
-    }
+        },
+    });
 
     return data as Partial<T>;
-}
-
-/**
- * Every location the schema reads from, its nested sections included, plus
- * the locations walked through on the way there.
- */
-function collectSchemaPaths<T>(
-    schema: SchemaInput<T>,
-    claimed: Set<string>,
-    traversed: Set<string>,
-) : void {
-    const keys = Object.keys(schema) as (keyof T)[];
-
-    for (const key of keys) {
-        const entry = schema[key];
-
-        if (isSchemaEntryInput(entry)) {
-            const path = entry.path || (key as string);
-
-            claimed.add(path);
-
-            const segments = path.split('.');
-
-            for (let i = 1; i < segments.length; i++) {
-                traversed.add(segments.slice(0, i).join('.'));
-            }
-
-            continue;
-        }
-
-        if (isSchemaInput(entry)) {
-            collectSchemaPaths<any>(entry, claimed, traversed);
-
-            continue;
-        }
-
-        assertSchemaValue(key as string);
-    }
 }
 
 /**
@@ -144,14 +103,26 @@ export function findUnknownSchemaPaths<T>(
     tree: unknown,
     schema: SchemaInput<T>,
 ) : string[] {
+    const keys = indexSchema(schema);
+
     if (!isRecord(tree)) {
         return [];
     }
 
+    // every location the schema reads from, plus the locations walked
+    // through on the way there
     const claimed = new Set<string>();
     const traversed = new Set<string>();
 
-    collectSchemaPaths(schema, claimed, traversed);
+    for (const { path } of keys) {
+        claimed.add(path);
+
+        const segments = path.split('.');
+
+        for (let i = 1; i < segments.length; i++) {
+            traversed.add(segments.slice(0, i).join('.'));
+        }
+    }
 
     const unknown : string[] = [];
 

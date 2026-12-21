@@ -6,10 +6,18 @@
  */
 
 import { Container } from 'validup';
-import type { SchemaInput } from '../schema/types';
-import { isSchemaEntryInput } from '../entry/check';
 import { OptionsError } from '../errors';
-import { assertSchemaValue, isSchemaInput } from '../schema/check';
+import type { SchemaInput } from '../schema/types';
+import { visitSchema } from '../schema/walk';
+
+/**
+ * validup reads a mount name as a path, so a dotted key would never be found.
+ */
+function assertMountName(name: string) : void {
+    if (name.includes('.')) {
+        throw new OptionsError(`The config key "${name}" contains a dot; nest a section, or give the entry a "path".`);
+    }
+}
 
 /**
  * Mount one optional validator per schema key onto the container, so the
@@ -23,32 +31,20 @@ export function mountSchema<T extends Record<string, any>>(
     container: Container<T>,
     schema: SchemaInput<T>,
 ) : void {
-    const keys = Object.keys(schema) as (keyof SchemaInput<T>)[];
+    visitSchema(schema, {
+        entry: (name, entry) => {
+            assertMountName(name);
 
-    for (const key of keys) {
-        const entry = schema[key];
+            container.mount(name, { optional: true }, entry.validator);
+        },
+        section: (name, section) => {
+            assertMountName(name);
 
-        // validup reads a mount name as a path, so the key would never be found
-        if ((key as string).includes('.')) {
-            throw new OptionsError(`The config key "${key as string}" contains a dot; nest a section, or give the entry a "path".`);
-        }
-
-        if (isSchemaEntryInput(entry)) {
-            container.mount(key as string, { optional: true }, entry.validator);
-
-            continue;
-        }
-
-        if (isSchemaInput(entry)) {
             const child = new Container();
 
-            mountSchema<any>(child, entry);
+            mountSchema<any>(child, section);
 
-            container.mount(key as string, { optional: true }, child);
-
-            continue;
-        }
-
-        assertSchemaValue(key as string);
-    }
+            container.mount(name, { optional: true }, child);
+        },
+    });
 }

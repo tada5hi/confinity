@@ -5,10 +5,9 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { isSchemaEntryInput } from '../entry/check';
 import { OptionsError } from '../errors';
-import { assertSchemaValue, isSchemaInput } from '../schema/check';
 import type { SchemaEntryInput, SchemaInput } from '../schema/types';
+import { visitSchema } from '../schema/walk';
 
 /**
  * The resolve pass's lazy getter over a copy of a document: `output` is that
@@ -50,42 +49,31 @@ function indexByPath<T>(
     data: Record<string, unknown>,
     slots: Map<string, Slot>,
 ) : void {
-    const keys = Object.keys(schema) as (keyof T)[];
-
-    for (const key of keys) {
-        const entry = schema[key];
-        const name = key as string;
-
-        if (isSchemaEntryInput(entry)) {
-            slots.set(entry.path || name, {
+    visitSchema(schema, {
+        entry: (name, entry, path) => {
+            slots.set(path, {
                 entry,
                 container: data,
                 key: name,
             });
-
-            continue;
-        }
-
-        if (isSchemaInput(entry)) {
+        },
+        section: (name, section) => {
             // copied, so resolving never writes into the caller's section objects
             const nested = { ...(Object.hasOwn(data, name) ? data[name] as Record<string, unknown> | undefined : undefined) };
 
             data[name] = nested;
 
-            indexByPath<any>(entry, nested, slots);
-
-            continue;
-        }
-
-        assertSchemaValue(name);
-    }
+            indexByPath(section, nested, slots);
+        },
+    });
 }
 
 /**
  * The lazy, memoized path getter of the resolve pass, over a copy of `data`:
  * `get(path)` runs the entry's `resolve` (and, through it, every key that one
  * reads) on first access, writes the result into `output` and throws on a
- * cycle or an unknown path.
+ * cycle or an unknown path. The caller checks the schema for colliding paths
+ * (`indexSchema`) first: the index keeps one entry per path.
  */
 export function createSchemaPathGetter<T>(
     schema: SchemaInput<T>,

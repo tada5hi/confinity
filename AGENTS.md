@@ -49,7 +49,7 @@ One entry point, `src/index.ts`, re-exporting `config/`, `entry/`, `errors/`, `j
 - **Presence is judged on the sources, never the defaults.** `required` and `groups` look at what files, the environment and overrides supplied, so a default does not satisfy them.
 - **Sections: prepared in `Config`, declared for the passes.** Inside `defineConfig` (`prepareSchema`, run by the `Config` constructor) every plain non-entry object is a section and an entry without a `path` is stamped with its nested location (copies, never the caller's objects); half an entry throws `OptionsError`. The bare passes see only `defineSchema`-declared sections (a non-enumerable `SCHEMA_SYMBOL` marker) and read a path-less entry at its own key name.
 - **What is decidable from the declaration alone throws at construction** (`OptionsError` in `defineConfig`). Resolver-graph errors (a `resolve` cycle, a `get` of an undeclared path) and JSON Schema conflicts throw `OptionsError` when that pass runs. Document errors are collected into one `ConfigError` at load; an error a `resolve` (or a `required.when` over a validated document) throws propagates unchanged.
-- **Prototype-reaching keys are stripped** from every file, env JSON value and override (`sanitize`), and the returned `data` is a copy (`copy`).
+- **Prototype-reaching keys are stripped** where a value enters (`sanitize`): every file (`readConfigFiles`), every env value (`readSchemaEntryFromEnv`, so the bare passes too) and every override. `buildSchemaDefaults` deep-copies plain objects and arrays, and the returned `data` is a copy (`copy`).
 
 ## Detailed Guides
 

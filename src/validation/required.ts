@@ -6,27 +6,17 @@
  */
 
 import { NotSetError } from 'envix';
-import { isSchemaEntryInput } from '../entry/check';
-import { assertSchemaValue, isSchemaInput } from '../schema/check';
-import { createSchemaPathGetter } from '../source/getter';
 import type {
     SchemaInput,
     SchemaRequiredMissing,
     SchemaRequiredOptions,
     SchemaRequiredSource,
 } from '../schema/types';
-
-function readSection(value: unknown, key: string) : Record<string, unknown> | undefined {
-    if (typeof value !== 'object' || value === null || !Object.hasOwn(value, key)) {
-        return undefined;
-    }
-
-    const section = (value as Record<string, unknown>)[key];
-
-    return typeof section === 'object' && section !== null ?
-        section as Record<string, unknown> :
-        undefined;
-}
+import type { SchemaKey } from '../schema/walk';
+import { indexSchema } from '../schema/walk';
+import { createSchemaPathGetter } from '../source/getter';
+import type { SchemaPresence } from './presence';
+import { createSchemaPresence } from './presence';
 
 /**
  * Whether a `when` asks for its key. With `skipFailedWhen`, a `when` that
@@ -48,32 +38,16 @@ function isRequiredWhen(
     }
 }
 
-function collectMissing<T>(
-    schema: SchemaInput<T>,
-    source: SchemaRequiredSource<any>,
+function collectMissing(
+    keys: SchemaKey[],
+    presence: SchemaPresence,
     get: (path: string) => unknown,
-    missing: SchemaRequiredMissing[],
     skipFailedWhen: boolean,
-) : void {
-    const keys = Object.keys(schema) as (keyof T)[];
+) : SchemaRequiredMissing[] {
+    const missing : SchemaRequiredMissing[] = [];
 
     for (const key of keys) {
-        const entry = schema[key];
-        const name = key as string;
-
-        if (isSchemaInput(entry)) {
-            collectMissing<any>(entry, {
-                env: readSection(source.env, name),
-                file: readSection(source.file, name),
-                overrides: readSection(source.overrides, name),
-            }, get, missing, skipFailedWhen);
-
-            continue;
-        }
-
-        if (!isSchemaEntryInput(entry)) {
-            assertSchemaValue(name);
-        }
+        const { entry, path } = key;
 
         if (!entry.required) {
             continue;
@@ -83,17 +57,12 @@ function collectMissing<T>(
             continue;
         }
 
-        const supplied = [source.env, source.file, source.overrides].some(
-            (data) => typeof data === 'object' &&
-                data !== null &&
-                Object.hasOwn(data, name) &&
-                typeof (data as Record<string, unknown>)[name] !== 'undefined',
-        );
-
-        if (!supplied) {
-            missing.push({ path: entry.path || name, ...(entry.env ? { env: entry.env } : {}) });
+        if (!presence.isSupplied(key)) {
+            missing.push({ path, ...(entry.env ? { env: entry.env } : {}) });
         }
     }
+
+    return missing;
 }
 
 function describeMissing(item: SchemaRequiredMissing, source: SchemaRequiredSource<any>) : string {
@@ -126,27 +95,26 @@ export function findSchemaRequiredMissing<T>(
     data: Partial<T>,
     options: SchemaRequiredOptions<T>,
 ) : SchemaRequiredMissing[] {
-    return findRequiredMissing(schema, data, options, false);
+    return findRequiredMissing(schema, data, createSchemaPresence(options.source), false);
 }
 
 /**
- * {@link findSchemaRequiredMissing}, optionally dropping only the check of a
- * key whose `when` throws (over a document validation refused, which says
- * nothing new) while every other key is still checked. Internal.
+ * {@link findSchemaRequiredMissing} over a given presence, optionally
+ * dropping only the check of a key whose `when` throws (over a document
+ * validation refused, which says nothing new) while every other key is still
+ * checked. Internal.
  */
 export function findRequiredMissing<T>(
     schema: SchemaInput<T>,
     data: Partial<T>,
-    options: SchemaRequiredOptions<T>,
+    presence: SchemaPresence,
     skipFailedWhen: boolean,
 ) : SchemaRequiredMissing[] {
+    const keys = indexSchema(schema);
+
     const { get } = createSchemaPathGetter(schema, data);
 
-    const missing : SchemaRequiredMissing[] = [];
-
-    collectMissing(schema, options.source, get, missing, skipFailedWhen);
-
-    return missing;
+    return collectMissing(keys, presence, get, skipFailedWhen);
 }
 
 /**

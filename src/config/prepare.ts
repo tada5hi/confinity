@@ -11,16 +11,7 @@ import { OptionsError } from '../errors';
 import { SCHEMA_PREFIX_SYMBOL } from '../schema/constants';
 import { defineSchema } from '../schema/define';
 import type { SchemaInput } from '../schema/types';
-
-function isPlainObject(value: unknown) : value is Record<string, unknown> {
-    if (!isObject(value) || Array.isArray(value)) {
-        return false;
-    }
-
-    const prototype = Object.getPrototypeOf(value);
-
-    return prototype === null || prototype === Object.prototype;
-}
+import { isPlainObject } from '../utils/copy';
 
 /**
  * The location a schema declared with a `pathPrefix` places what it nests.

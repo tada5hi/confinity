@@ -36,7 +36,6 @@ import {
     assertSchemaEntryEnv,
     defineConfig,
     defineSchema,
-    findSchemaRequiredMissing,
     readConfigFiles,
     readConfigFilesSync,
     readEnvJSON,
@@ -2042,31 +2041,5 @@ describe('env declaration helpers', () => {
         expect(() => assertSchemaEntryEnv({ ...entry, path: 'a.b' }, 'b'))
             .toThrow('The config key at "a.b" sets envFile');
         expect(() => readSchemaEntryFromEnv(entry)).toThrow(OptionsError);
-    });
-});
-
-describe('findSchemaRequiredMissing', () => {
-    it('should return the missing keys and count the overrides as a source', () => {
-        type Required = { a: string, nested: { b: string } };
-
-        const entry = (env?: string) => ({
-            validator: createValidator(z.string()),
-            description: '',
-            default: '',
-            required: true as const,
-            ...(env ? { env } : {}),
-        });
-
-        const schema = defineSchema<Required>({
-            a: entry('A'),
-            nested: defineSchema<Required['nested']>({ b: entry() }, { pathPrefix: 'nested' }),
-        });
-
-        expect(findSchemaRequiredMissing(schema, {}, { source: {} })).toEqual([
-            { path: 'a', env: 'A' },
-            { path: 'nested.b' },
-        ]);
-
-        expect(findSchemaRequiredMissing(schema, {}, { source: { overrides: { a: 'x', nested: { b: 'y' } } } })).toEqual([]);
     });
 });
