@@ -6,12 +6,11 @@
  */
 
 import { type IEnvix, envix } from 'envix';
-import { isSchemaEntryInput } from '../entry/check';
 import { readSchemaEntryFromEnv } from '../entry/env';
 import type { SchemaEnvReadOptions } from '../entry/types';
 import { ConfinityError } from '../errors';
-import { assertSchemaValue, isSchemaInput } from '../schema/check';
 import type { SchemaInput } from '../schema/types';
+import { visitSchema } from '../schema/walk';
 import type { SchemaEnvFailure, SchemaEnvResult } from './types';
 
 /**
@@ -29,13 +28,8 @@ export function safeReadSchemaFromEnv<T>(
     const data : Record<string, unknown> = {};
     const failures : SchemaEnvFailure[] = [];
 
-    const keys = Object.keys(schema) as (keyof T)[];
-
-    for (const key of keys) {
-        const entry = schema[key];
-        const name = key as string;
-
-        if (isSchemaEntryInput(entry)) {
+    visitSchema(schema, {
+        entry: (name, entry, path) => {
             try {
                 const value = readSchemaEntryFromEnv(entry, source, options);
 
@@ -48,26 +42,19 @@ export function safeReadSchemaFromEnv<T>(
                 }
 
                 failures.push({
-                    path: entry.path || name,
+                    path,
                     env: entry.env as string,
                     error,
                 });
             }
+        },
+        section: (name, section) => {
+            const result = safeReadSchemaFromEnv<any>(section, source, options);
 
-            continue;
-        }
-
-        if (isSchemaInput(entry)) {
-            const section = safeReadSchemaFromEnv<any>(entry, source, options);
-
-            data[name] = section.data;
-            failures.push(...section.failures);
-
-            continue;
-        }
-
-        assertSchemaValue(name);
-    }
+            data[name] = result.data;
+            failures.push(...result.failures);
+        },
+    });
 
     return { data: data as Partial<T>, failures };
 }

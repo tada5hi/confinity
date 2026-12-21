@@ -6,8 +6,7 @@
  */
 
 import type { SchemaInput } from '../schema/types';
-import { isSchemaEntryInput } from '../entry/check';
-import { assertSchemaValue, isSchemaInput } from '../schema/check';
+import { visitSchema } from '../schema/walk';
 
 /**
  * The static defaults of every key that carries one. A function-valued
@@ -18,33 +17,22 @@ import { assertSchemaValue, isSchemaInput } from '../schema/check';
 export function buildSchemaDefaults<T>(schema: SchemaInput<T>) : Partial<T> {
     const defaults : Record<string, unknown> = {};
 
-    const keys = Object.keys(schema) as (keyof SchemaInput<T>)[];
-
-    for (const key of keys) {
-        const data = schema[key];
-
-        if (isSchemaEntryInput(data)) {
-            const value: unknown = data.default;
+    visitSchema(schema, {
+        entry: (name, entry) => {
+            const value: unknown = entry.default;
 
             if (typeof value === 'undefined') {
-                continue;
+                return;
             }
 
             const resolved: unknown = typeof value === 'function' ? value() : value;
 
-            defaults[key as string] = Array.isArray(resolved) ? [...resolved] : resolved;
-
-            continue;
-        }
-
-        if (isSchemaInput(data)) {
-            defaults[key as string] = buildSchemaDefaults<any>(data);
-
-            continue;
-        }
-
-        assertSchemaValue(key as string);
-    }
+            defaults[name] = Array.isArray(resolved) ? [...resolved] : resolved;
+        },
+        section: (name, section) => {
+            defaults[name] = buildSchemaDefaults<any>(section);
+        },
+    });
 
     return defaults as Partial<T>;
 }

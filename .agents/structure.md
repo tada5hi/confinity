@@ -28,7 +28,8 @@ confinity/
 │   │   ├── check.ts        # isSchemaInput; assertSchemaValue (internal)
 │   │   ├── constants.ts    # SCHEMA_SYMBOL; SCHEMA_PREFIX_SYMBOL (internal)
 │   │   ├── define.ts       # defineSchema (+ pathPrefix)
-│   │   └── types.ts        # Schema, SchemaEntry, SchemaInput, SchemaEntryInput, resolver/required types
+│   │   ├── types.ts        # Schema, SchemaEntry, SchemaInput, SchemaEntryInput, resolver/required types
+│   │   └── walk/           # visitSchema / collectSchemaKeys / indexSchema + SchemaKey, SchemaVisitor (internal)
 │   ├── source/
 │   │   ├── defaults.ts     # buildSchemaDefaults
 │   │   ├── env.ts          # readSchemaFromEnv / safeReadSchemaFromEnv
@@ -59,7 +60,7 @@ confinity/
 |-------------------|---------------------------------------------------------------------------------------------------|
 | `src/config/`     | The configuration object: file reading, source layering, validation run, issue collection, the result copy. |
 | `src/entry/`      | One key: what an entry is, its env variable names, its reader (explicit or inferred) and its env read (incl. `*_FILE`, `rejectEmpty`). |
-| `src/schema/`     | What a schema is: the declaration shapes, `defineSchema`, and telling a section from an entry. |
+| `src/schema/`     | What a schema is: the declaration shapes, `defineSchema`, telling a section from an entry, and the one walk every pass shares (`walk/`). |
 | `src/source/`     | Where values come from, one pass per source, plus the schema-aware merge and the `resolve` pass. |
 | `src/validation/` | Mounting validators onto a validup `Container`, and the `required` check.                       |
 | `src/json-schema/`| The JSON Schema (draft 2020-12) export.                                                         |
@@ -90,4 +91,4 @@ confinity/
 ```
 
 - **ESM-only**: no CJS entry. Only `dist/` is published; `sideEffects: false`.
-- The public API is whatever `src/index.ts` re-exports. Files not re-exported by a directory barrel (`config/copy.ts`, `config/prepare.ts`, `config/sanitize.ts`, `entry/describe.ts`, `source/getter.ts`) are internal, and the `entry/` and `schema/` barrels re-export selectively (`isSchemaEntryInput`, `isSchemaInput`, `SCHEMA_SYMBOL`), so `assertSchemaValue` and `SCHEMA_PREFIX_SYMBOL` stay internal too. `protected` members of `Config` are a subclassing surface, not part of the semver contract.
+- The public API is whatever `src/index.ts` re-exports. Files not re-exported by a directory barrel (`config/copy.ts`, `config/prepare.ts`, `config/sanitize.ts`, `entry/describe.ts`, `schema/walk/`, `source/getter.ts`) are internal, and the `entry/` and `schema/` barrels re-export selectively (`isSchemaEntryInput`, `isSchemaInput`, `SCHEMA_SYMBOL`), so `assertSchemaValue` and `SCHEMA_PREFIX_SYMBOL` stay internal too. `protected` members of `Config` are a subclassing surface, not part of the semver contract.

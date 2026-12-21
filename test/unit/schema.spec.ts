@@ -18,9 +18,11 @@ import { z } from 'zod';
 import type { SchemaEntryInput, SchemaInput } from '../../src';
 import {
     OptionsError,
+    assertSchemaRequired,
     buildSchemaDefaults,
     buildSchemaJSONSchema,
     defineSchema,
+    findSchemaRequiredMissing,
     findUnknownSchemaPaths,
     isSchemaEntryInput,
     mergeSchemaData,
@@ -350,26 +352,26 @@ describe('mergeSchemaData', () => {
 
     it('should read only own keys of a source', () => {
         const schema = defineSchema<{
-            toString: string, 
-            hasOwnProperty: string, 
-            section: { valueOf: string } 
+            toString: string,
+            hasOwnProperty: string,
+            section: { valueOf: string }
         }>({
             toString: {
-                validator: createValidator(z.string()), 
-                description: '', 
-                default: 'configured', 
+                validator: createValidator(z.string()),
+                description: '',
+                default: 'configured',
             },
             hasOwnProperty: {
-                validator: createValidator(z.string()), 
-                description: '', 
-                default: 'own', 
+                validator: createValidator(z.string()),
+                description: '',
+                default: 'own',
             },
             section: defineSchema<{ valueOf: string }>({
                 valueOf: {
-                    validator: createValidator(z.string()), 
-                    description: '', 
-                    default: 'nested', 
-                }, 
+                    validator: createValidator(z.string()),
+                    description: '',
+                    default: 'nested',
+                },
             }),
         });
 
@@ -994,5 +996,99 @@ describe('resolveSchemaEnvNames', () => {
     it('should list the variable an entry declares', () => {
         expect(resolveSchemaEnvNames(HOST)).toEqual(['HOST']);
         expect(resolveSchemaEnvNames({ validator: createValidator(z.string()), description: '' })).toEqual([]);
+    });
+});
+
+describe('document path collisions', () => {
+    const text = (extra: Record<string, unknown> = {}) => ({
+        validator: createValidator(z.string()),
+        description: 'A string.',
+        ...extra,
+    });
+
+    const passes : [string, (schema: SchemaInput<any>) => unknown][] = [
+        ['readSchemaFromFileTree', (schema) => readSchemaFromFileTree({}, schema)],
+        ['findUnknownSchemaPaths', (schema) => findUnknownSchemaPaths({}, schema)],
+        ['resolveSchemaData', (schema) => resolveSchemaData(schema, {})],
+        ['findSchemaRequiredMissing', (schema) => findSchemaRequiredMissing(schema, {}, { source: {} })],
+        ['assertSchemaRequired', (schema) => assertSchemaRequired(schema, {}, { source: {} })],
+        ['buildSchemaJSONSchema', (schema) => buildSchemaJSONSchema(schema, { title: 'app' })],
+    ];
+
+    it.each(passes)('should refuse two keys claiming one path in %s', (_name, pass) => {
+        const schema = {
+            a: text({ path: 'shared' }),
+            b: text({ path: 'shared' }),
+        } as unknown as SchemaInput<any>;
+
+        expect(() => pass(schema)).toThrow(new OptionsError(
+            'The config keys at "a" and "b" both claim the document path "shared".',
+        ));
+    });
+
+    it.each(passes)('should refuse one declared section object placed at two keys in %s', (_name, pass) => {
+        const section = defineSchema<{ host: string }>({ host: text() as any }, { pathPrefix: 'db' });
+
+        const schema = { db: section, legacy: section } as unknown as SchemaInput<any>;
+
+        expect(() => pass(schema)).toThrow(new OptionsError(
+            'The config keys at "db.host" and "legacy.host" both claim the document path "db.host".',
+        ));
+    });
+
+    it('should refuse to resolve colliding keys rather than run only one resolver', () => {
+        const resolved : string[] = [];
+
+        const schema = {
+            a: text({
+                path: 'shared',
+                resolve: () => {
+                    resolved.push('a');
+
+                    return 'a';
+                },
+            }),
+            b: text({
+                path: 'shared',
+                resolve: () => {
+                    resolved.push('b');
+
+                    return 'b';
+                },
+            }),
+        } as unknown as SchemaInput<any>;
+
+        expect(() => resolveSchemaData(schema, {})).toThrow(OptionsError);
+        expect(resolved).toEqual([]);
+    });
+
+    it('should read one key name in two declared sections from the environment alone', () => {
+        type Env = { core: { port: number }, admin: { port: number } };
+
+        const port = (env: string, value: number) => ({
+            validator: createValidator(z.number()),
+            description: 'A port.',
+            default: value,
+            env,
+            readEnv: readEnvInt,
+        });
+
+        const schema = {
+            core: defineSchema<{ port: number }>({ port: port('CORE_PORT', 3001) }),
+            admin: defineSchema<{ port: number }>({ port: port('ADMIN_PORT', 3002) }),
+        } as unknown as SchemaInput<Env>;
+
+        const defaults = buildSchemaDefaults(schema);
+        const env = readSchemaFromEnv(schema, createEnvSource({ ADMIN_PORT: '4002' }));
+        const merged = mergeSchemaData(schema, defaults, env);
+
+        expect(defaults).toEqual({ core: { port: 3001 }, admin: { port: 3002 } });
+        expect(env).toEqual({ core: {}, admin: { port: 4002 } });
+        expect(merged).toEqual({ core: { port: 3001 }, admin: { port: 4002 } });
+
+        const container = new Container<Env>();
+
+        expect(() => mountSchema(container, schema)).not.toThrow();
+        expect(container.runSync(merged)).toEqual({ core: { port: 3001 }, admin: { port: 4002 } });
     });
 });

@@ -6,15 +6,15 @@
  */
 
 import { NotSetError } from 'envix';
-import { isSchemaEntryInput } from '../entry/check';
-import { assertSchemaValue, isSchemaInput } from '../schema/check';
-import { createSchemaPathGetter } from '../source/getter';
 import type {
     SchemaInput,
     SchemaRequiredMissing,
     SchemaRequiredOptions,
     SchemaRequiredSource,
 } from '../schema/types';
+import type { SchemaKey } from '../schema/walk';
+import { indexSchema } from '../schema/walk';
+import { createSchemaPathGetter } from '../source/getter';
 
 function readSection(value: unknown, key: string) : Record<string, unknown> | undefined {
     if (typeof value !== 'object' || value === null || !Object.hasOwn(value, key)) {
@@ -26,6 +26,25 @@ function readSection(value: unknown, key: string) : Record<string, unknown> | un
     return typeof section === 'object' && section !== null ?
         section as Record<string, unknown> :
         undefined;
+}
+
+/**
+ * Whether a source holds a value for the key: own properties only, through
+ * every section on the way.
+ */
+function isSuppliedBy(data: unknown, keys: string[]) : boolean {
+    let node : unknown = data;
+
+    for (const name of keys.slice(0, -1)) {
+        node = readSection(node, name);
+    }
+
+    const name = keys.at(-1) as string;
+
+    return typeof node === 'object' &&
+        node !== null &&
+        Object.hasOwn(node, name) &&
+        typeof (node as Record<string, unknown>)[name] !== 'undefined';
 }
 
 /**
@@ -48,33 +67,19 @@ function isRequiredWhen(
     }
 }
 
-function collectMissing<T>(
-    schema: SchemaInput<T>,
+function collectMissing(
+    keys: SchemaKey[],
     source: SchemaRequiredSource<any>,
     get: (path: string) => unknown,
-    missing: SchemaRequiredMissing[],
     skipFailedWhen: boolean,
-) : void {
-    const keys = Object.keys(schema) as (keyof T)[];
+) : SchemaRequiredMissing[] {
+    const missing : SchemaRequiredMissing[] = [];
 
-    for (const key of keys) {
-        const entry = schema[key];
-        const name = key as string;
-
-        if (isSchemaInput(entry)) {
-            collectMissing<any>(entry, {
-                env: readSection(source.env, name),
-                file: readSection(source.file, name),
-                overrides: readSection(source.overrides, name),
-            }, get, missing, skipFailedWhen);
-
-            continue;
-        }
-
-        if (!isSchemaEntryInput(entry)) {
-            assertSchemaValue(name);
-        }
-
+    for (const {
+        keys: names,
+        path,
+        entry,
+    } of keys) {
         if (!entry.required) {
             continue;
         }
@@ -84,16 +89,15 @@ function collectMissing<T>(
         }
 
         const supplied = [source.env, source.file, source.overrides].some(
-            (data) => typeof data === 'object' &&
-                data !== null &&
-                Object.hasOwn(data, name) &&
-                typeof (data as Record<string, unknown>)[name] !== 'undefined',
+            (data) => isSuppliedBy(data, names),
         );
 
         if (!supplied) {
-            missing.push({ path: entry.path || name, ...(entry.env ? { env: entry.env } : {}) });
+            missing.push({ path, ...(entry.env ? { env: entry.env } : {}) });
         }
     }
+
+    return missing;
 }
 
 function describeMissing(item: SchemaRequiredMissing, source: SchemaRequiredSource<any>) : string {
@@ -140,13 +144,11 @@ export function findRequiredMissing<T>(
     options: SchemaRequiredOptions<T>,
     skipFailedWhen: boolean,
 ) : SchemaRequiredMissing[] {
+    const keys = indexSchema(schema);
+
     const { get } = createSchemaPathGetter(schema, data);
 
-    const missing : SchemaRequiredMissing[] = [];
-
-    collectMissing(schema, options.source, get, missing, skipFailedWhen);
-
-    return missing;
+    return collectMissing(keys, options.source, get, skipFailedWhen);
 }
 
 /**

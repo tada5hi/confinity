@@ -6,9 +6,8 @@
  */
 
 import { isObject } from 'validup';
-import { isSchemaEntryInput } from '../entry/check';
-import { assertSchemaValue, isSchemaInput } from '../schema/check';
 import type { SchemaInput } from '../schema/types';
+import { visitSchema } from '../schema/walk';
 
 /**
  * Own properties only: every source is a plain object, so a key named like
@@ -39,36 +38,26 @@ export function mergeSchemaData<T>(
 ) : Partial<T> {
     const output : Record<string, unknown> = {};
 
-    const keys = Object.keys(schema) as (keyof T)[];
+    visitSchema(schema, {
+        entry: (name) => {
+            for (let i = sources.length - 1; i >= 0; i--) {
+                const value = readOwn(sources[i], name);
 
-    for (const key of keys) {
-        const entry = schema[key];
-        const name = key as string;
+                if (typeof value !== 'undefined') {
+                    output[name] = value;
 
-        if (isSchemaInput(entry)) {
+                    return;
+                }
+            }
+        },
+        section: (name, section) => {
             const sections = sources
                 .map((source) => readOwn(source, name))
-                .filter((value) : value is Partial<T[keyof T]> => isObject(value));
+                .filter((value) => isObject(value));
 
-            output[name] = mergeSchemaData<any>(entry, ...sections);
-
-            continue;
-        }
-
-        if (!isSchemaEntryInput(entry)) {
-            assertSchemaValue(name);
-        }
-
-        for (let i = sources.length - 1; i >= 0; i--) {
-            const value = readOwn(sources[i], name);
-
-            if (typeof value !== 'undefined') {
-                output[name] = value;
-
-                break;
-            }
-        }
-    }
+            output[name] = mergeSchemaData<any>(section, ...sections);
+        },
+    });
 
     return output as Partial<T>;
 }

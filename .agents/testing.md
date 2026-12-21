@@ -26,7 +26,8 @@ Both scripts pass `--run`, so Vitest executes once and exits. `tsconfig.json` in
 | File                        | Boundary                                                                                       |
 |-----------------------------|------------------------------------------------------------------------------------------------|
 | `test/unit/config.spec.ts`  | `defineConfig` / `Config` end to end: precedence, files, the combined `ConfigError`, `required`, groups, `*_FILE`, construction errors, result isolation, async validators. |
-| `test/unit/schema.spec.ts`  | The single passes and entry helpers: file tree, env reads and readers, defaults, merge, mounting, unknown paths, reader inference, JSON Schema export. |
+| `test/unit/schema.spec.ts`  | The single passes and entry helpers: file tree, env reads and readers, defaults, merge, mounting, unknown paths, reader inference, JSON Schema export, document path collisions per pass. |
+| `test/unit/walk.spec.ts`    | The internal schema walk: `visitSchema`, `collectSchemaKeys`, `indexSchema` and its collision messages. |
 | `test/unit/required.spec.ts`| `assertSchemaRequired` over hand-layered passes, and `rejectEmpty`.                        |
 | `test/unit/types.spec.ts`   | Declaration types: `@ts-expect-error` cases enforced by `npm run typecheck`, plus declarations that must compile. |
 

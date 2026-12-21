@@ -6,6 +6,7 @@
  */
 
 import type { SchemaInput } from '../schema/types';
+import { indexSchema } from '../schema/walk';
 import { createSchemaPathGetter } from './getter';
 
 /**
@@ -29,6 +30,8 @@ export function resolveSchemaData<T>(
     schema: SchemaInput<T>,
     data: Partial<T>,
 ) : Partial<T> {
+    indexSchema(schema);
+
     const {
         output,
         paths,
