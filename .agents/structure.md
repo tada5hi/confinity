@@ -11,7 +11,7 @@ confinity/
 │   ├── config/
 │   │   ├── define.ts       # defineConfig: declares the root schema, returns a Config
 │   │   ├── module.ts       # Config implements IConfig: load / loadSync / toJSONSchema
-│   │   ├── types.ts        # IConfig, ConfigOptions, ConfigLoadOptions, ConfigLoadSyncOptions, ConfigLoadResult, ConfigDocument, Reader, ReaderSync, DeepPartial
+│   │   ├── types.ts        # IConfig, ConfigOptions, ConfigDefineOptions, ConfigLoadOptions, ConfigLoadSyncOptions, ConfigLoadResult, ConfigDocument, Reader, ReaderSync, DeepPartial
 │   │   ├── prepare.ts      # prepareSchema: plain nested sections + derived paths, internal
 │   │   └── read.ts         # readConfigFiles / readConfigFilesSync: existing files → documents (public)
 │   ├── entry/
@@ -72,7 +72,7 @@ confinity/
 
 | Member                          | Visibility | Role                                                                          |
 |---------------------------------|------------|-------------------------------------------------------------------------------|
-| `constructor(schema, options?)` | public     | Prepares the schema (`prepareSchema`), collects the keys, asserts every env declaration, checks `groups`, mounts the validators. Throws `OptionsError`. |
+| `constructor({ schema, groups? })` | public     | Prepares the schema (`prepareSchema`), collects the keys, asserts every env declaration, checks `groups`, mounts the validators. Throws `OptionsError`. |
 | `load(options?)`                | public     | Reads existing files (`readConfigFiles`), then `readSources` → `safeRun` → `complete`. |
 | `loadSync(options?)`            | public     | Same with `readConfigFilesSync` and `safeRunSync`.                                       |
 | `toJSONSchema(options)`         | public     | `buildSchemaJSONSchema(this.schema, options)`.                                |

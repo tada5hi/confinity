@@ -93,37 +93,39 @@ type AppConfig = {
 
 // 'token' has no default, so it is listed in the second type argument
 const config = defineConfig<AppConfig, 'token'>({
-    env: {
-        validator: createValidator(z.enum(['development', 'production'])),
-        description: 'The runtime environment.',
-        default: 'development',
-        env: 'NODE_ENV',
-    },
-    port: {
-        validator: createValidator(z.number().int().min(1)),
-        description: 'The port to listen on.',
-        default: 3000,
-        env: 'PORT',
-    },
-    token: {
-        validator: createValidator(z.string().min(8)),
-        description: 'The token signing secret.',
-        env: 'TOKEN',
-        envFile: true,
-        required: { when: ({ get }) => get('env') === 'production' },
-    },
-    db: {                                   // a section: read from `db.host`, `db.port`
-        host: {
-            validator: createValidator(z.string()),
-            description: 'The database host.',
-            default: 'localhost',
-            env: 'DB_HOST',
+    schema: {
+        env: {
+            validator: createValidator(z.enum(['development', 'production'])),
+            description: 'The runtime environment.',
+            default: 'development',
+            env: 'NODE_ENV',
         },
         port: {
-            validator: createValidator(z.number().int()),
-            description: 'The database port.',
-            default: 5432,
-            env: 'DB_PORT',
+            validator: createValidator(z.number().int().min(1)),
+            description: 'The port to listen on.',
+            default: 3000,
+            env: 'PORT',
+        },
+        token: {
+            validator: createValidator(z.string().min(8)),
+            description: 'The token signing secret.',
+            env: 'TOKEN',
+            envFile: true,
+            required: { when: ({ get }) => get('env') === 'production' },
+        },
+        db: {                                   // a section: read from `db.host`, `db.port`
+            host: {
+                validator: createValidator(z.string()),
+                description: 'The database host.',
+                default: 'localhost',
+                env: 'DB_HOST',
+            },
+            port: {
+                validator: createValidator(z.number().int()),
+                description: 'The database port.',
+                default: 5432,
+                env: 'DB_PORT',
+            },
         },
     },
 });
@@ -161,7 +163,7 @@ const result = config.loadSync({
 
 ## 🧾 Declaring Keys
 
-`defineConfig<T, D, E>(schema, options?)` takes one entry per key of `T`. The type is the completeness check: a key of `T` without an entry fails the build. `D` lists the root keys that carry no `default` (they are derived by `resolve`, or left unset until a source supplies them); `E` optionally narrows the environment variable names. `D` applies to root keys only: a key in a nested section always declares a `default`, see [Nested Sections](#-nested-sections).
+`defineConfig<T, D, E>({ schema, groups? })` takes one object; its `schema` holds one entry per key of `T`. The type is the completeness check: a key of `T` without an entry fails the build. `D` lists the root keys that carry no `default` (they are derived by `resolve`, or left unset until a source supplies them); `E` optionally narrows the environment variable names. `D` applies to root keys only: a key in a nested section always declares a `default`, see [Nested Sections](#-nested-sections).
 
 | Field         | Type                                      | Description                                                                 |
 |---------------|-------------------------------------------|-----------------------------------------------------------------------------|
@@ -178,7 +180,7 @@ const result = config.loadSync({
 
 `ConfigOptions`, the second argument, holds what spans keys: `groups` (`string[][]`), keys set all together or not at all, by document path; see [Groups](#-groups). Files, the working directory and the reader belong to a load, not to the declaration.
 
-A declaration that can never work throws an `OptionsError` in `defineConfig`: an option other than `groups`, an `env` no reader can be inferred for, `envFile` without `env`, a group path the config does not declare, a group of fewer than two paths.
+A declaration that can never work throws an `OptionsError` in `defineConfig`: an option other than `schema` and `groups`, an `env` no reader can be inferred for, `envFile` without `env`, a group path the config does not declare, a group of fewer than two paths.
 
 ## 🧩 Nested Sections
 
@@ -195,19 +197,21 @@ type AppConfig = {
 };
 
 const config = defineConfig<AppConfig>({
-    port: {
-        validator: createValidator(z.number().int()),
-        description: 'The port to listen on.',
-        default: 3000,
-        env: 'PORT',
-    },
-    cache: {
-        redis: {
-            host: {                         // read from `cache.redis.host` in a file
-                validator: createValidator(z.string()),
-                description: 'The redis host.',
-                default: 'localhost',
-                env: 'REDIS_HOST',
+    schema: {
+        port: {
+            validator: createValidator(z.number().int()),
+            description: 'The port to listen on.',
+            default: 3000,
+            env: 'PORT',
+        },
+        cache: {
+            redis: {
+                host: {                         // read from `cache.redis.host` in a file
+                    validator: createValidator(z.string()),
+                    description: 'The redis host.',
+                    default: 'localhost',
+                    env: 'REDIS_HOST',
+                },
             },
         },
     },
@@ -220,18 +224,20 @@ A key in a nested section always declares a `default`, since `D` names root keys
 type Db = { host: string, password: string | undefined };
 
 const config = defineConfig<{ db: Db }>({
-    db: {
-        host: {
-            validator: createValidator(z.string()),
-            description: 'The database host.',
-            default: 'localhost',
-        },
-        password: {
-            validator: createValidator(z.string().optional()),
-            description: 'The database password.',
-            default: undefined,
-            env: 'DB_PASSWORD',
-            required: true,
+    schema: {
+        db: {
+            host: {
+                validator: createValidator(z.string()),
+                description: 'The database host.',
+                default: 'localhost',
+            },
+            password: {
+                validator: createValidator(z.string().optional()),
+                description: 'The database password.',
+                default: undefined,
+                env: 'DB_PASSWORD',
+                required: true,
+            },
         },
     },
 });
@@ -354,7 +360,8 @@ Declaration order does not matter, a cycle throws an `OptionsError` naming the c
 ## 🔗 Groups
 
 ```typescript
-defineConfig<AppConfig>({ /* … */ }, {
+defineConfig<AppConfig>({
+    schema: { /* … */ },
     groups: [['smtp.host', 'smtp.user', 'smtp.password']],
 });
 ```

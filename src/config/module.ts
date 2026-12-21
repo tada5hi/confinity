@@ -8,7 +8,7 @@
 import { Envix, InvalidValueError, envix } from 'envix';
 import type { IEnvix } from 'envix';
 import process from 'node:process';
-import { Container } from 'validup';
+import { Container, isObject } from 'validup';
 import type { Result, ValidupError } from 'validup';
 import { assertSchemaEntryEnv } from '../entry/env';
 import type { ConfigIssue } from '../errors';
@@ -53,7 +53,7 @@ type ConfigSources<T> = {
     unknownKeys: string[]
 };
 
-const CONFIG_OPTION_KEYS = ['groups'];
+const CONFIG_OPTION_KEYS = ['schema', 'groups'];
 
 const LOAD_OPTION_KEYS = ['cwd', 'files', 'env', 'overrides', 'read'];
 
@@ -147,10 +147,14 @@ export class Config<T> implements IConfig<T> {
 
     protected readonly container : Container;
 
-    constructor(schema: SchemaInput<T>, options: ConfigOptions = {}) {
+    constructor(options: ConfigOptions<T>) {
+        if (!isObject(options) || !isObject(options.schema)) {
+            throw new OptionsError('defineConfig takes one object holding the "schema" (and optionally "groups").');
+        }
+
         assertOptionKeys(options, CONFIG_OPTION_KEYS, 'defineConfig');
 
-        this.schema = prepareSchema(schema);
+        this.schema = prepareSchema(options.schema);
         this.keys = indexSchema(this.schema);
 
         for (const key of this.keys) {

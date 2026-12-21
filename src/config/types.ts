@@ -7,7 +7,7 @@
 
 import type { IEnvix } from 'envix';
 import type { SchemaJSONSchemaOptions } from '../json-schema/types';
-import type { SchemaInput } from '../schema/types';
+import type { Schema, SchemaInput } from '../schema/types';
 
 /**
  * Parses one config file. Given the absolute path, resolves to whatever the
@@ -21,13 +21,30 @@ export type Reader = (filePath: string) => Promise<unknown>;
  */
 export type ReaderSync = (filePath: string) => unknown;
 
-export type ConfigOptions = {
+export type ConfigOptions<T> = {
+    /**
+     * The root schema: one entry per key of the config, a plain nested
+     * object per section.
+     */
+    schema: SchemaInput<T>,
     /**
      * Keys that are set all together or not at all, each inner list naming
      * them by absolute document path. Only a file, the environment and the
      * overrides set a key; a default does not.
      */
     groups?: string[][]
+};
+
+/**
+ * {@link ConfigOptions} as `defineConfig` takes them: the schema is typed
+ * against `T`, so a key of `T` without an entry is a type error.
+ */
+export type ConfigDefineOptions<
+    T,
+    D extends keyof T = never,
+    E extends string = string,
+> = Omit<ConfigOptions<T>, 'schema'> & {
+    schema: Schema<T, D, E>
 };
 
 /**

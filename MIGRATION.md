@@ -12,7 +12,7 @@ v3 replaces the store API with a declared configuration. In v2 you loaded files 
 
 | v2                                                          | v3                                                                                         |
 |-------------------------------------------------------------|--------------------------------------------------------------------------------------------|
-| `FSStore`, `Store`                                          | `defineConfig(schema, options)` returns a `Config`; `load()` / `loadSync()` read everything. |
+| `FSStore`, `Store`                                          | `defineConfig({ schema, groups })` returns a `Config`; `load()` / `loadSync()` read everything. |
 | `Container` (read-only view)                                | Hand out the `data` that `load()` returns. Its plain objects and arrays are copies, so a consumer cannot change the config through them. |
 | `store.get(key)` / `store.getSync(key)` / `store.has(key)`  | Plain property access on the typed `data`.                                                  |
 | `NamingScheme`, `INamingScheme`, `prefix` / `suffix` / `extensions` discovery | `load({ files })`: the files are named, in order. Nothing is discovered.  |
@@ -52,18 +52,20 @@ type Server = { host: string, port: number };
 type AppConfig = { server: Server };
 
 const config = defineConfig<AppConfig>({
-    server: {                // a section: read from `server.host`, `server.port`
-        host: {
-            validator: createValidator(z.string()),
-            description: 'The address to bind.',
-            default: '0.0.0.0',
-            env: 'HOST',
-        },
-        port: {
-            validator: createValidator(z.number().int().min(1)),
-            description: 'The port to listen on.',
-            default: 3000,
-            env: 'PORT',
+    schema: {
+        server: {                // a section: read from `server.host`, `server.port`
+            host: {
+                validator: createValidator(z.string()),
+                description: 'The address to bind.',
+                default: '0.0.0.0',
+                env: 'HOST',
+            },
+            port: {
+                validator: createValidator(z.number().int().min(1)),
+                description: 'The port to listen on.',
+                default: 3000,
+                env: 'PORT',
+            },
         },
     },
 });
@@ -95,7 +97,7 @@ confinity v3 contains the config kit, with these changes:
 | `readEnvInt` throwing a plain `Error`              | envix's `InvalidValueError` naming the variable in `keys`, like the other strict readers.  |
 | `isSchema`, `isSchemaEntry`, `assertSchemaValue`, `SchemaPathGetter` exported | Internal. Use `isSchemaInput` for a declared section and `isSchemaEntryInput` for an entry. |
 | `SchemaRequiredSource` = `{ env, file }`           | Also `overrides`.                                                                         |
-| Hand-written layering of the passes                | `defineConfig(...).load()` runs them all and throws one `ConfigError`; the passes are still exported. |
+| Hand-written layering of the passes                | `defineConfig({ schema: ... }).load()` runs them all and throws one `ConfigError`; the passes are still exported. |
 
 Behaviours to check when moving from hand-written kit layering to `load()`:
 

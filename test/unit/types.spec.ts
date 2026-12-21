@@ -34,49 +34,61 @@ type App = { name: string, port: number };
 function declarations() {
     // a key of T without an entry
     // @ts-expect-error `port` has no entry
-    defineConfig<App>({ name: text });
+    defineConfig<App>({ schema: { name: text } });
 
     defineConfig<App>({
-        name: text,
-        port: count,
-        // @ts-expect-error `extra` is not a key of App
-        extra: text,
+        schema: {
+            name: text,
+            port: count,
+            // @ts-expect-error `extra` is not a key of App
+            extra: text,
+        }, 
     });
 
     defineConfig<App>({
-        name: text,
-        // @ts-expect-error a string validator for a number key
-        port: { ...count, validator: createValidator(z.string()) },
+        schema: {
+            name: text,
+            // @ts-expect-error a string validator for a number key
+            port: { ...count, validator: createValidator(z.string()) },
+        }, 
     });
 
     defineConfig<App>({
-        name: text,
-        // @ts-expect-error a reader without a variable to read
-        port: { ...count, readEnv: readEnvString },
+        schema: {
+            name: text,
+            // @ts-expect-error a reader without a variable to read
+            port: { ...count, readEnv: readEnvString },
+        }, 
     });
 
     defineConfig<App>({
-        name: text,
-        // @ts-expect-error a key not listed in D needs a default
-        port: { validator: createValidator(z.number()), description: 'A number.' },
+        schema: {
+            name: text,
+            // @ts-expect-error a key not listed in D needs a default
+            port: { validator: createValidator(z.number()), description: 'A number.' },
+        }, 
     });
 
     // the controls for the cases above: the same spreads, made valid
     defineConfig<App>({
-        name: text,
-        port: { ...count, validator: createValidator(z.number().int()) },
+        schema: {
+            name: text,
+            port: { ...count, validator: createValidator(z.number().int()) },
+        }, 
     });
 
     defineConfig<App>({
-        name: text,
-        port: {
-            ...count,
-            env: 'PORT',
-            readEnv: readEnvString,
-        },
+        schema: {
+            name: text,
+            port: {
+                ...count,
+                env: 'PORT',
+                readEnv: readEnvString,
+            },
+        }, 
     });
 
-    const config = defineConfig<App>({ name: text, port: count });
+    const config = defineConfig<App>({ schema: { name: text, port: count } });
 
     config.loadSync({ overrides: { port: 1 } });
 
@@ -85,7 +97,7 @@ function declarations() {
 
     // files, cwd and the reader belong to the load, not the declaration
     // @ts-expect-error files is not a definition option
-    defineConfig<App>({ name: text, port: count }, { files: 'x' });
+    defineConfig<App>({ schema: { name: text, port: count }, files: 'x' });
 
     void config.load({
         files: 'x',
@@ -95,33 +107,39 @@ function declarations() {
     config.loadSync({ read: () => ({}) });
 
     // a plain nested section
-    defineConfig<{ db: { host: string, port: number } }>({ db: { host: text, port: count } });
+    defineConfig<{ db: { host: string, port: number } }>({ schema: { db: { host: text, port: count } } });
 
     // an entry for an object-valued key
     defineConfig<{ connection: { host: string } }>({
-        connection: {
-            validator: createValidator(z.object({ host: z.string() })),
-            description: 'A connection.',
-            default: { host: 'localhost' },
-        },
+        schema: {
+            connection: {
+                validator: createValidator(z.object({ host: z.string() })),
+                description: 'A connection.',
+                default: { host: 'localhost' },
+            },
+        }, 
     });
 
     // a root key listed in D carries no default
     defineConfig<App, 'port'>({
-        name: text,
-        port: { validator: createValidator(z.number()), description: 'A number.' },
+        schema: {
+            name: text,
+            port: { validator: createValidator(z.number()), description: 'A number.' },
+        }, 
     });
 
     // a nested key without a default admits undefined and says so
     defineConfig<{ db: { password: string | undefined } }>({
-        db: {
-            password: {
-                validator: createValidator(z.string().optional()),
-                description: 'A password.',
-                default: undefined,
-                required: true,
+        schema: {
+            db: {
+                password: {
+                    validator: createValidator(z.string().optional()),
+                    description: 'A password.',
+                    default: undefined,
+                    required: true,
+                },
             },
-        },
+        }, 
     });
 }
 

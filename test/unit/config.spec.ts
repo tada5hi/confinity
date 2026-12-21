@@ -81,66 +81,67 @@ const DEFAULTS : App = {
  * A fresh declaration per call, so no test sees a schema another one built
  * a config from.
  */
-function createConfig(options: ConfigOptions = {}) {
+function createConfig(options: Omit<ConfigOptions<App>, 'schema'> = {}) {
     return defineConfig<App, 'token'>({
-        env: {
-            validator: createValidator(z.enum(['development', 'production'])),
-            description: 'The runtime environment.',
-            default: 'development',
-            env: 'NODE_ENV',
-        },
-        token: {
-            validator: createValidator(z.string().min(8)),
-            description: 'The token signing secret.',
-            env: 'TOKEN',
-            envFile: true,
-            required: { when: ({ get }) => get('env') === 'production' },
-        },
-        tags: {
-            validator: createValidator(z.record(z.string(), z.string())),
-            description: 'Free-form labels.',
-            default: () => ({}),
-            env: 'TAGS',
-            readEnv: readEnvJSON,
-        },
-        server: defineSchema<App['server']>({
-            host: {
-                validator: createValidator(z.string()),
-                description: 'The address to bind.',
-                default: '0.0.0.0',
-                env: 'HOST',
+        schema: {
+            env: {
+                validator: createValidator(z.enum(['development', 'production'])),
+                description: 'The runtime environment.',
+                default: 'development',
+                env: 'NODE_ENV',
             },
-            port: {
-                validator: createValidator(z.number().int().min(1)),
-                description: 'The port to listen on.',
-                default: 3000,
-                env: 'PORT',
-            },
-            debug: {
-                validator: createValidator(z.boolean()),
-                description: 'Verbose logging.',
-                default: false,
-                env: 'DEBUG',
-            },
-        }, { pathPrefix: 'server' }),
-        db: defineSchema<App['db']>({
-            user: {
-                validator: createValidator(z.string()),
-                description: 'The database user.',
-                default: '',
-                env: 'DB_USER',
-            },
-            password: {
-                validator: createValidator(z.string()),
-                description: 'The database password.',
-                default: '',
-                env: 'DB_PASSWORD',
+            token: {
+                validator: createValidator(z.string().min(8)),
+                description: 'The token signing secret.',
+                env: 'TOKEN',
                 envFile: true,
+                required: { when: ({ get }) => get('env') === 'production' },
             },
-        }, { pathPrefix: 'db' }),
-    }, {
+            tags: {
+                validator: createValidator(z.record(z.string(), z.string())),
+                description: 'Free-form labels.',
+                default: () => ({}),
+                env: 'TAGS',
+                readEnv: readEnvJSON,
+            },
+            server: defineSchema<App['server']>({
+                host: {
+                    validator: createValidator(z.string()),
+                    description: 'The address to bind.',
+                    default: '0.0.0.0',
+                    env: 'HOST',
+                },
+                port: {
+                    validator: createValidator(z.number().int().min(1)),
+                    description: 'The port to listen on.',
+                    default: 3000,
+                    env: 'PORT',
+                },
+                debug: {
+                    validator: createValidator(z.boolean()),
+                    description: 'Verbose logging.',
+                    default: false,
+                    env: 'DEBUG',
+                },
+            }, { pathPrefix: 'server' }),
+            db: defineSchema<App['db']>({
+                user: {
+                    validator: createValidator(z.string()),
+                    description: 'The database user.',
+                    default: '',
+                    env: 'DB_USER',
+                },
+                password: {
+                    validator: createValidator(z.string()),
+                    description: 'The database password.',
+                    default: '',
+                    env: 'DB_PASSWORD',
+                    envFile: true,
+                },
+            }, { pathPrefix: 'db' }),
+        },
         groups: [['db.user', 'db.password']],
-        ...options,
+        ...options, 
     });
 }
 
@@ -425,12 +426,14 @@ describe('files', () => {
         };
 
         const config = defineConfig<Labels>({
-            fromEnv: {
-                ...entry,
-                env: 'LABELS',
-                readEnv: readEnvJSON,
-            },
-            fromCode: entry,
+            schema: {
+                fromEnv: {
+                    ...entry,
+                    env: 'LABELS',
+                    readEnv: readEnvJSON,
+                },
+                fromCode: entry,
+            }, 
         });
 
         const document = '{"__proto__":{"polluted":"yes"},"kept":"yes"}';
@@ -480,11 +483,13 @@ describe('files', () => {
 describe('declaration snapshots', () => {
     it('should refuse a key that contains a dot', () => {
         expect(() => defineConfig<Record<string, string>>({
-            'a.b': {
-                validator: createValidator(z.string()),
-                description: 'A dotted key.',
-                default: '',
-            },
+            schema: {
+                'a.b': {
+                    validator: createValidator(z.string()),
+                    description: 'A dotted key.',
+                    default: '',
+                },
+            }, 
         })).toThrow(OptionsError);
     });
 
@@ -494,7 +499,7 @@ describe('declaration snapshots', () => {
             description: 'A name.',
             default: 'declared',
         };
-        const config = defineConfig<{ name: string }>({ name });
+        const config = defineConfig<{ name: string }>({ schema: { name } });
 
         name.default = 'changed';
 
@@ -520,11 +525,13 @@ describe('declaration snapshots', () => {
             $defs: JSON.parse('{"__proto__":{"type":"string"}}') as Record<string, unknown>,
         };
         const config = defineConfig<{ list: string[] }>({
-            list: {
-                validator: { run: (ctx) => ctx.value as string[], describe: () => description },
-                description: 'A list.',
-                default: [],
-            },
+            schema: {
+                list: {
+                    validator: { run: (ctx) => ctx.value as string[], describe: () => description },
+                    description: 'A list.',
+                    default: [],
+                },
+            }, 
         });
 
         const document = config.toJSONSchema({ title: 'List' }) as {
@@ -541,11 +548,26 @@ describe('declaration snapshots', () => {
 });
 
 describe('unknown options', () => {
+    it('should refuse a schema given in place of the options object', () => {
+        const schema = {
+            name: {
+                validator: createValidator(z.string()),
+                description: 'A name.',
+                default: '',
+            },
+        };
+
+        expect(() => new Config(schema as unknown as ConfigOptions<{ name: string }>)).toThrow(new OptionsError(
+            'defineConfig takes one object holding the "schema" (and optionally "groups").',
+        ));
+        expect(() => new Config(undefined as unknown as ConfigOptions<{ name: string }>)).toThrow(OptionsError);
+    });
+
     it('should refuse an option the declaration or a load does not know', async () => {
-        const options = { files: 'base.yml' } as ConfigOptions;
+        const options = { files: 'base.yml' } as Omit<ConfigOptions<App>, 'schema'>;
 
         expect(() => createConfig(options)).toThrow(new OptionsError(
-            '"files" is not an option of defineConfig; it accepts "groups".',
+            '"files" is not an option of defineConfig; it accepts "schema", "groups".',
         ));
 
         const config = createConfig();
@@ -729,12 +751,14 @@ describe('combined error', () => {
 
     it('should not repeat a validator message that embeds the value', async () => {
         const config = defineConfig<{ payload: string }>({
-            payload: {
+            schema: {
+                payload: {
                 // JSON.parse quotes what it could not parse
-                validator: (ctx) => JSON.parse(ctx.value as string) as string,
-                description: 'A JSON payload.',
-                default: '""',
-            },
+                    validator: (ctx) => JSON.parse(ctx.value as string) as string,
+                    description: 'A JSON payload.',
+                    default: '""',
+                },
+            }, 
         });
 
         const error = await config.load({ env: {}, overrides: { payload: 'SECRET-payload' } })
@@ -753,15 +777,17 @@ describe('combined error', () => {
 
     it('should not repeat what a custom env reader threw', async () => {
         const config = defineConfig<{ payload: string }>({
-            payload: {
-                validator: createValidator(z.string()),
-                description: 'A payload.',
-                default: '',
-                env: 'PAYLOAD',
-                readEnv: (raw) => {
-                    throw new Error(`can not read ${raw}`);
+            schema: {
+                payload: {
+                    validator: createValidator(z.string()),
+                    description: 'A payload.',
+                    default: '',
+                    env: 'PAYLOAD',
+                    readEnv: (raw) => {
+                        throw new Error(`can not read ${raw}`);
+                    },
                 },
-            },
+            }, 
         });
 
         const error = await failBoth(config, { env: { PAYLOAD: 'SECRET-payload' } });
@@ -781,16 +807,18 @@ describe('combined error', () => {
         type Nested = { section: { connection: { host: string } } };
 
         const config = defineConfig<Nested>({
-            section: defineSchema<Nested['section']>({
-                connection: {
-                    validator: createValidator(z.object({ host: z.string() })),
-                    description: 'A connection.',
-                    default: { host: 'localhost' },
-                    path: 'database.connection',
-                    env: 'CONNECTION',
-                    readEnv: readEnvJSON,
-                },
-            }),
+            schema: {
+                section: defineSchema<Nested['section']>({
+                    connection: {
+                        validator: createValidator(z.object({ host: z.string() })),
+                        description: 'A connection.',
+                        default: { host: 'localhost' },
+                        path: 'database.connection',
+                        env: 'CONNECTION',
+                        readEnv: readEnvJSON,
+                    },
+                }),
+            }, 
         });
 
         const error = await config.load({ env: { CONNECTION: '{"host":5}' } })
@@ -808,18 +836,20 @@ describe('combined error', () => {
 
     it('should report a failure that carries no leaf issue', async () => {
         const group = defineConfig<{ name: string }>({
-            name: {
-                validator: () => {
-                    throw new ValidupError([{
-                        type: 'group',
-                        path: [],
-                        message: 'SECRET',
-                        issues: [],
-                    }]);
+            schema: {
+                name: {
+                    validator: () => {
+                        throw new ValidupError([{
+                            type: 'group',
+                            path: [],
+                            message: 'SECRET',
+                            issues: [],
+                        }]);
+                    },
+                    description: 'A name.',
+                    default: '',
                 },
-                description: 'A name.',
-                default: '',
-            },
+            }, 
         });
 
         expect(() => group.loadSync({ env: {} })).toThrow(new ConfigError([
@@ -831,13 +861,15 @@ describe('combined error', () => {
         ]));
 
         const empty = defineConfig<{ name: string }>({
-            name: {
-                validator: () => {
-                    throw new ValidupError([]);
+            schema: {
+                name: {
+                    validator: () => {
+                        throw new ValidupError([]);
+                    },
+                    description: 'A name.',
+                    default: '',
                 },
-                description: 'A name.',
-                default: '',
-            },
+            }, 
         });
 
         expect(() => empty.loadSync({ env: {} })).toThrow(new ConfigError([
@@ -853,14 +885,16 @@ describe('combined error', () => {
         const failure = new Error('resolver');
 
         const config = defineConfig<{ name: string }>({
-            name: {
-                validator: createValidator(z.string()),
-                description: 'A name.',
-                default: '',
-                resolve: () => {
-                    throw failure;
+            schema: {
+                name: {
+                    validator: createValidator(z.string()),
+                    description: 'A name.',
+                    default: '',
+                    resolve: () => {
+                        throw failure;
+                    },
                 },
-            },
+            }, 
         });
 
         await expect(config.load({ env: {} })).rejects.toBe(failure);
@@ -869,17 +903,19 @@ describe('combined error', () => {
 
     it('should resolve a valid document', async () => {
         const config = defineConfig<{ host: string, url: string }, 'url'>({
-            host: {
-                validator: createValidator(z.string()),
-                description: 'A host.',
-                default: 'localhost',
-                env: 'HOST',
-            },
-            url: {
-                validator: createValidator(z.string()),
-                description: 'A url.',
-                resolve: ({ value, get }) => (value as string | undefined) ?? `http://${get('host') as string}`,
-            },
+            schema: {
+                host: {
+                    validator: createValidator(z.string()),
+                    description: 'A host.',
+                    default: 'localhost',
+                    env: 'HOST',
+                },
+                url: {
+                    validator: createValidator(z.string()),
+                    description: 'A url.',
+                    resolve: ({ value, get }) => (value as string | undefined) ?? `http://${get('host') as string}`,
+                },
+            }, 
         });
 
         expect(config.loadSync({ env: { HOST: 'example' } }).data).toEqual({
@@ -928,13 +964,16 @@ describe('required', () => {
 
     it('should not call a set but unreadable variable unset', async () => {
         const config = defineConfig<{ port: number }, 'port'>({
-            port: {
-                validator: createValidator(z.number()),
-                description: 'A port.',
-                env: 'PORT',
-                required: true,
+            schema: {
+                port: {
+                    validator: createValidator(z.number()),
+                    description: 'A port.',
+                    env: 'PORT',
+                    required: true,
+                },
             },
-        }, { groups: [] });
+            groups: [], 
+        });
 
         const error = await config.load({ env: { PORT: 'abc' } }).catch((e: unknown) => e) as ConfigError;
 
@@ -946,21 +985,23 @@ describe('a throwing `when`', () => {
     const failure = new Error('when');
 
     const config = defineConfig<{ mode: string, token: string }, 'token'>({
-        mode: {
-            validator: createValidator(z.enum(['a', 'b'])),
-            description: 'A mode.',
-            default: 'a',
-            env: 'MODE',
-        },
-        token: {
-            validator: createValidator(z.string()),
-            description: 'A token.',
-            required: {
-                when: () => {
-                    throw failure;
+        schema: {
+            mode: {
+                validator: createValidator(z.enum(['a', 'b'])),
+                description: 'A mode.',
+                default: 'a',
+                env: 'MODE',
+            },
+            token: {
+                validator: createValidator(z.string()),
+                description: 'A token.',
+                required: {
+                    when: () => {
+                        throw failure;
+                    },
                 },
             },
-        },
+        }, 
     });
 
     it('should propagate over a valid document', () => {
@@ -980,27 +1021,29 @@ describe('a throwing `when`', () => {
             token: string,
             secret: string
         }, 'token' | 'secret'>({
-            mode: {
-                validator: createValidator(z.enum(['a', 'b'])),
-                description: 'A mode.',
-                default: 'a',
-                env: 'MODE',
-            },
-            token: {
-                validator: createValidator(z.string()),
-                description: 'A token.',
-                required: {
-                    when: () => {
-                        throw failure;
+            schema: {
+                mode: {
+                    validator: createValidator(z.enum(['a', 'b'])),
+                    description: 'A mode.',
+                    default: 'a',
+                    env: 'MODE',
+                },
+                token: {
+                    validator: createValidator(z.string()),
+                    description: 'A token.',
+                    required: {
+                        when: () => {
+                            throw failure;
+                        },
                     },
                 },
-            },
-            secret: {
-                validator: createValidator(z.string()),
-                description: 'A secret.',
-                env: 'SECRET',
-                required: true,
-            },
+                secret: {
+                    validator: createValidator(z.string()),
+                    description: 'A secret.',
+                    env: 'SECRET',
+                    required: true,
+                },
+            }, 
         });
 
         const error = await failBoth(mixed, { env: { MODE: 'c' } });
@@ -1013,21 +1056,23 @@ describe('a throwing `when`', () => {
 
     it('should propagate when only a variable could not be read', async () => {
         const withPort = defineConfig<{ port: number, token: string }, 'token'>({
-            port: {
-                validator: createValidator(z.number()),
-                description: 'A port.',
-                default: 1,
-                env: 'PORT',
-            },
-            token: {
-                validator: createValidator(z.string()),
-                description: 'A token.',
-                required: {
-                    when: () => {
-                        throw failure;
+            schema: {
+                port: {
+                    validator: createValidator(z.number()),
+                    description: 'A port.',
+                    default: 1,
+                    env: 'PORT',
+                },
+                token: {
+                    validator: createValidator(z.string()),
+                    description: 'A token.',
+                    required: {
+                        when: () => {
+                            throw failure;
+                        },
                     },
                 },
-            },
+            }, 
         });
 
         // the unreadable PORT leaves a document that validates
@@ -1074,10 +1119,13 @@ describe('groups', () => {
         });
 
         const config = defineConfig<Mail>({
-            host: entry('MAIL_HOST'),
-            user: entry('MAIL_USER'),
-            password: entry('MAIL_PASSWORD'),
-        }, { groups: [['host', 'user', 'password']] });
+            schema: {
+                host: entry('MAIL_HOST'),
+                user: entry('MAIL_USER'),
+                password: entry('MAIL_PASSWORD'),
+            },
+            groups: [['host', 'user', 'password']], 
+        });
 
         const error = await config.load({ env: { MAIL_USER: 'admin' } }).catch((e: unknown) => e) as ConfigError;
 
@@ -1185,14 +1233,16 @@ describe('*_FILE', () => {
 
     it('should call a blank file blank, not the variable naming it', async () => {
         const config = defineConfig<{ secret: string }>({
-            secret: {
-                validator: createValidator(z.string()),
-                description: 'A secret.',
-                default: '',
-                env: 'SECRET',
-                envFile: true,
-                rejectEmpty: true,
-            },
+            schema: {
+                secret: {
+                    validator: createValidator(z.string()),
+                    description: 'A secret.',
+                    default: '',
+                    env: 'SECRET',
+                    envFile: true,
+                    rejectEmpty: true,
+                },
+            }, 
         });
 
         const error = await failBoth(config, { env: { SECRET_FILE: 'blank.txt' } });
@@ -1209,13 +1259,15 @@ describe('*_FILE', () => {
 
     it('should name the *_FILE variable when the file content is refused', async () => {
         const config = defineConfig<{ port: number }>({
-            port: {
-                validator: createValidator(z.number()),
-                description: 'A port.',
-                default: 1,
-                env: 'PORT',
-                envFile: true,
-            },
+            schema: {
+                port: {
+                    validator: createValidator(z.number()),
+                    description: 'A port.',
+                    default: 1,
+                    env: 'PORT',
+                    envFile: true,
+                },
+            }, 
         });
 
         const error = await config.load({ env: { PORT_FILE: 'secret.txt' }, cwd: DATA }).catch((e: unknown) => e) as ConfigError;
@@ -1245,12 +1297,14 @@ describe('construction', () => {
 
     it('should refuse an env no reader can be inferred for', () => {
         expect(() => defineConfig<{ list: string[] }>({
-            list: {
-                validator: createValidator(z.array(z.string())),
-                description: 'A list.',
-                default: [],
-                env: 'LIST',
-            },
+            schema: {
+                list: {
+                    validator: createValidator(z.array(z.string())),
+                    description: 'A list.',
+                    default: [],
+                    env: 'LIST',
+                },
+            }, 
         })).toThrow(new OptionsError(
             'The config key at "list" names the environment variable LIST but no reader can be inferred; set readEnv.',
         ));
@@ -1259,14 +1313,14 @@ describe('construction', () => {
     it('should refuse envFile without env', () => {
         const nested = defineSchema<{ secret: string }>({ secret: { ...entry, envFile: true } });
 
-        expect(() => defineConfig<{ nested: { secret: string } }>({ nested })).toThrow(new OptionsError(
+        expect(() => defineConfig<{ nested: { secret: string } }>({ schema: { nested } })).toThrow(new OptionsError(
             'The config key at "nested.secret" sets envFile but names no environment variable; set env.',
         ));
     });
 
     it('should be constructible from an already declared schema', () => {
         const schema = defineSchema<{ name: string }>({ name: entry });
-        const config = new Config(schema);
+        const config = new Config({ schema });
 
         expect(config.loadSync({ env: {} }).data).toEqual({ name: '' });
     });
@@ -1294,11 +1348,13 @@ describe('nested sections', () => {
 
     function createNested() {
         return defineConfig<Nested>({
-            port: number({ default: 3000, env: 'PORT' }),
-            db: {
-                host: string({ env: 'DB_HOST' }),
-                port: number({ env: 'DB_PORT' }),
-            },
+            schema: {
+                port: number({ default: 3000, env: 'PORT' }),
+                db: {
+                    host: string({ env: 'DB_HOST' }),
+                    port: number({ env: 'DB_PORT' }),
+                },
+            }, 
         });
     }
 
@@ -1313,27 +1369,27 @@ describe('nested sections', () => {
     });
 
     it('should derive the path through two levels', () => {
-        const config = defineConfig<{ cache: { redis: { host: string } } }>({ cache: { redis: { host: string() } } });
+        const config = defineConfig<{ cache: { redis: { host: string } } }>({ schema: { cache: { redis: { host: string() } } } });
 
         expect(config.loadSync({ env: {}, ...NESTED }).data).toEqual({ cache: { redis: { host: 'redis.example' } } });
     });
 
     it('should keep an explicit path', () => {
-        const config = defineConfig<{ db: { host: string } }>({ db: { host: string({ path: 'legacy.host' }) } });
+        const config = defineConfig<{ db: { host: string } }>({ schema: { db: { host: string({ path: 'legacy.host' }) } } });
 
         expect(config.loadSync({ env: {}, ...NESTED }).data).toEqual({ db: { host: 'legacy.example' } });
     });
 
     it('should keep the prefix of a section declared with pathPrefix', () => {
         const db = defineSchema<{ host: string }>({ host: string() }, { pathPrefix: 'database' });
-        const config = defineConfig<{ db: { host: string } }>({ db });
+        const config = defineConfig<{ db: { host: string } }>({ schema: { db } });
 
         expect(config.loadSync({ env: {}, ...NESTED }).data).toEqual({ db: { host: 'prefixed.example' } });
     });
 
     it('should read a declared section without pathPrefix under its key', () => {
         const db = defineSchema<{ host: string }>({ host: string() });
-        const config = defineConfig<{ db: { host: string } }>({ db });
+        const config = defineConfig<{ db: { host: string } }>({ schema: { db } });
 
         expect(config.loadSync({ env: {}, ...NESTED }).data).toEqual({ db: { host: 'db.example' } });
         // the caller's section is not rewritten
@@ -1345,13 +1401,15 @@ describe('nested sections', () => {
         type Prefixed = { db: { host: string, replica: Replica } };
 
         const createPrefixed = () => defineConfig<Prefixed>({
-            db: defineSchema<Prefixed['db']>({
-                host: string({ env: 'DB_HOST' }),
-                replica: {
-                    host: string({ env: 'REPLICA_HOST' }),
-                    port: number({ path: 'database.replica.port', env: 'REPLICA_PORT' }),
-                },
-            }, { pathPrefix: 'database' }),
+            schema: {
+                db: defineSchema<Prefixed['db']>({
+                    host: string({ env: 'DB_HOST' }),
+                    replica: {
+                        host: string({ env: 'REPLICA_HOST' }),
+                        port: number({ path: 'database.replica.port', env: 'REPLICA_PORT' }),
+                    },
+                }, { pathPrefix: 'database' }),
+            }, 
         });
 
         const file = await loadBoth(createPrefixed() as unknown as Config<App>, { env: {}, files: 'nested.yml' });
@@ -1374,7 +1432,7 @@ describe('nested sections', () => {
 
         defineSchema<Twice>(section, { pathPrefix: 'elsewhere' });
 
-        const config = defineConfig<{ db: Twice }>({ db: section });
+        const config = defineConfig<{ db: Twice }>({ schema: { db: section } });
 
         expect(config.loadSync({ env: {}, ...NESTED }).data).toEqual({ db: { host: 'prefixed.example', replica: { host: 'replica.example' } } });
     });
@@ -1384,21 +1442,23 @@ describe('nested sections', () => {
         type Deep = { a: { b: { store: Store } } };
 
         const config = defineConfig<Deep>({
-            a: {
-                b: {
-                    store: defineSchema<Store>({
-                        host: string(),
-                        replica: { host: string() },
-                    }, { pathPrefix: 'outer.inner.store' }),
+            schema: {
+                a: {
+                    b: {
+                        store: defineSchema<Store>({
+                            host: string(),
+                            replica: { host: string() },
+                        }, { pathPrefix: 'outer.inner.store' }),
+                    },
                 },
-            },
+            }, 
         });
 
         expect(config.loadSync({ env: {}, ...NESTED }).data).toEqual({ a: { b: { store: { host: 'deep-prefixed.example', replica: { host: 'deep-replica.example' } } } } });
     });
 
     it('should keep an explicit path inside a section nested in a prefixed one', () => {
-        const config = defineConfig<{ db: { replica: { host: string } } }>({ db: defineSchema<{ replica: { host: string } }>({ replica: { host: string({ path: 'legacy.host' }) } }, { pathPrefix: 'database' }) });
+        const config = defineConfig<{ db: { replica: { host: string } } }>({ schema: { db: defineSchema<{ replica: { host: string } }>({ replica: { host: string({ path: 'legacy.host' }) } }, { pathPrefix: 'database' }) } });
 
         expect(config.loadSync({ env: {}, ...NESTED }).data).toEqual({ db: { replica: { host: 'legacy.example' } } });
     });
@@ -1406,11 +1466,13 @@ describe('nested sections', () => {
     it('should place one section object at every location it is used', () => {
         const section = { host: string() };
 
-        const first = defineConfig<{ db: { host: string } }>({ db: section });
-        const second = defineConfig<{ legacy: { host: string } }>({ legacy: section });
+        const first = defineConfig<{ db: { host: string } }>({ schema: { db: section } });
+        const second = defineConfig<{ legacy: { host: string } }>({ schema: { legacy: section } });
         const both = defineConfig<{ db: { host: string }, legacy: { host: string } }>({
-            db: section,
-            legacy: section,
+            schema: {
+                db: section,
+                legacy: section,
+            }, 
         });
 
         expect(first.loadSync({ env: {}, ...NESTED }).data).toEqual({ db: { host: 'db.example' } });
@@ -1424,16 +1486,19 @@ describe('nested sections', () => {
 
     it('should use the derived paths for groups, required, resolve, unknown keys and the JSON Schema', async () => {
         const config = defineConfig<{ url: string, db: Db }, 'url'>({
-            url: {
-                validator: createValidator(z.string()),
-                description: 'A url.',
-                resolve: ({ get }) => `postgres://${get('db.host') as string}:${get('db.port') as number}`,
+            schema: {
+                url: {
+                    validator: createValidator(z.string()),
+                    description: 'A url.',
+                    resolve: ({ get }) => `postgres://${get('db.host') as string}:${get('db.port') as number}`,
+                },
+                db: {
+                    host: string({ env: 'DB_HOST', required: true }),
+                    port: number({ env: 'DB_PORT' }),
+                },
             },
-            db: {
-                host: string({ env: 'DB_HOST', required: true }),
-                port: number({ env: 'DB_PORT' }),
-            },
-        }, { groups: [['db.host', 'db.port']] });
+            groups: [['db.host', 'db.port']], 
+        });
 
         const error = await failBoth(config, { env: { DB_PORT: '6000' } });
 
@@ -1454,15 +1519,17 @@ describe('nested sections', () => {
 
         // a fresh plain declaration, so this checks derivation rather than re-preparation
         const withFile = defineConfig<{ url: string, db: Db }, 'url'>({
-            url: {
-                validator: createValidator(z.string()),
-                description: 'A url.',
-                resolve: ({ get }) => `postgres://${get('db.host') as string}:${get('db.port') as number}`,
-            },
-            db: {
-                host: string({ env: 'DB_HOST', required: true }),
-                port: number({ env: 'DB_PORT' }),
-            },
+            schema: {
+                url: {
+                    validator: createValidator(z.string()),
+                    description: 'A url.',
+                    resolve: ({ get }) => `postgres://${get('db.host') as string}:${get('db.port') as number}`,
+                },
+                db: {
+                    host: string({ env: 'DB_HOST', required: true }),
+                    port: number({ env: 'DB_PORT' }),
+                },
+            }, 
         });
         const result = withFile.loadSync({ env: {}, ...NESTED });
 
@@ -1487,32 +1554,34 @@ describe('nested sections', () => {
     });
 
     it('should refuse an entry without a description, naming its location', () => {
-        expect(() => defineConfig<{ db: { host: string } }>({ db: { host: { validator: createValidator(z.string()), default: 'x' } as any } })).toThrow(new OptionsError(
+        expect(() => defineConfig<{ db: { host: string } }>({ schema: { db: { host: { validator: createValidator(z.string()), default: 'x' } as any } } })).toThrow(new OptionsError(
             'The config key at "db.host" declares a validator but no description; set description.',
         ));
     });
 
     it('should refuse an entry whose validator is not a validup validator, naming its location', () => {
         expect(() => defineConfig<{ db: { host: string } }>({
-            db: {
-                host: {
-                    validator: 'string',
-                    description: 'A host.',
-                    default: 'x',
-                } as any,
-            },
+            schema: {
+                db: {
+                    host: {
+                        validator: 'string',
+                        description: 'A host.',
+                        default: 'x',
+                    } as any,
+                },
+            }, 
         })).toThrow(new OptionsError(
             'The config key at "db.host" declares a description but no validup validator; set validator.',
         ));
     });
 
     it('should refuse a value that is neither an entry nor an object, naming its location', () => {
-        expect(() => defineConfig<{ db: { host: string } }>({ db: { host: 5 as any } }))
+        expect(() => defineConfig<{ db: { host: string } }>({ schema: { db: { host: 5 as any } } }))
             .toThrow(new OptionsError(
                 'The config key at "db.host" is neither an entry nor a section; ' +
                 'an entry declares a validup `validator` and a `description`, a section is a plain object.',
             ));
-        expect(() => defineConfig<{ db: { host: string } }>({ db: [] as any })).toThrow(OptionsError);
+        expect(() => defineConfig<{ db: { host: string } }>({ schema: { db: [] as any } })).toThrow(OptionsError);
     });
 
     it('should not mistake an object-valued entry for a section', () => {
@@ -1525,8 +1594,10 @@ describe('nested sections', () => {
         };
 
         const config = defineConfig<{ connection: Connection, db: { connection: Connection } }>({
-            connection,
-            db: { connection },
+            schema: {
+                connection,
+                db: { connection },
+            }, 
         });
 
         expect(config.loadSync({ env: {}, ...NESTED }).data).toEqual({
@@ -1547,10 +1618,12 @@ describe('a root schema declared with pathPrefix', () => {
     });
 
     function createPrefixed() {
-        return defineConfig<Prefixed>(defineSchema<Prefixed>({
-            a: text('A'),
-            sub: { b: text('B') },
-        }, { pathPrefix: 'app' }));
+        return defineConfig<Prefixed>({
+            schema: defineSchema<Prefixed>({
+                a: text('A'),
+                sub: { b: text('B') },
+            }, { pathPrefix: 'app' }), 
+        });
     }
 
     it('should place a nested plain section under the root prefix', async () => {
@@ -1582,11 +1655,13 @@ describe('a synchronous reader answering a promise', () => {
     it('should throw a LoadError naming the file', () => {
         const rejection = Promise.reject(new Error('SECRET-content'));
         const config = defineConfig<{ name: string }>({
-            name: {
-                validator: createValidator(z.string()),
-                description: 'A name.',
-                default: '',
-            },
+            schema: {
+                name: {
+                    validator: createValidator(z.string()),
+                    description: 'A name.',
+                    default: '',
+                },
+            }, 
         });
 
         const error = catchSync(() => config.loadSync({
@@ -1613,8 +1688,10 @@ describe('document path conflicts', () => {
 
     it('should refuse two keys claiming one path', () => {
         expect(() => defineConfig<{ a: string, b: { c: string } }>({
-            a: text({ path: 'shared' }),
-            b: { c: text({ path: 'shared' }) },
+            schema: {
+                a: text({ path: 'shared' }),
+                b: { c: text({ path: 'shared' }) },
+            }, 
         })).toThrow(new OptionsError(
             'The config keys at "a" and "b.c" both claim the document path "shared".',
         ));
@@ -1622,15 +1699,19 @@ describe('document path conflicts', () => {
 
     it('should refuse a key placed where another walks through', () => {
         expect(() => defineConfig<{ db: string, other: { host: string } }>({
-            db: text(),
-            other: { host: text({ path: 'db.host' }) },
+            schema: {
+                db: text(),
+                other: { host: text({ path: 'db.host' }) },
+            }, 
         })).toThrow(new OptionsError(
             'The config key at "other.host" is read from "db.host", but the key at "db" holds a value at "db".',
         ));
 
         expect(() => defineConfig<{ other: { host: string }, db: string }>({
-            other: { host: text({ path: 'db.host' }) },
-            db: text(),
+            schema: {
+                other: { host: text({ path: 'db.host' }) },
+                db: text(),
+            }, 
         })).toThrow(new OptionsError(
             'The config key at "other.host" is read from "db.host", but the key at "db" holds a value at "db".',
         ));
@@ -1640,17 +1721,19 @@ describe('document path conflicts', () => {
 describe('default isolation', () => {
     it('should hand every load a fresh copy of an object default', () => {
         const config = defineConfig<{ tags: Record<string, string> }>({
-            tags: {
-                validator: (ctx) => {
-                    const value = ctx.value as Record<string, string>;
+            schema: {
+                tags: {
+                    validator: (ctx) => {
+                        const value = ctx.value as Record<string, string>;
 
-                    value.mutated = 'yes';
+                        value.mutated = 'yes';
 
-                    return value;
+                        return value;
+                    },
+                    description: 'Labels.',
+                    default: { tier: 'free' },
                 },
-                description: 'Labels.',
-                default: { tier: 'free' },
-            },
+            }, 
         });
 
         expect(config.loadSync({ env: {} }).data.tags).toEqual({ tier: 'free', mutated: 'yes' });
@@ -1673,11 +1756,13 @@ describe('a config file that cannot be accessed', () => {
 
         try {
             const config = defineConfig<{ name: string }>({
-                name: {
-                    validator: createValidator(z.string()),
-                    description: 'A name.',
-                    default: '',
-                },
+                schema: {
+                    name: {
+                        validator: createValidator(z.string()),
+                        description: 'A name.',
+                        default: '',
+                    },
+                }, 
             });
 
             const sync = catchSync(() => config.loadSync({ env: {}, files: file }));
@@ -1696,11 +1781,13 @@ describe('a config file that cannot be accessed', () => {
 
     it('should skip a file under a parent that is a file', async () => {
         const config = defineConfig<{ name: string }>({
-            name: {
-                validator: createValidator(z.string()),
-                description: 'A name.',
-                default: 'default',
-            },
+            schema: {
+                name: {
+                    validator: createValidator(z.string()),
+                    description: 'A name.',
+                    default: 'default',
+                },
+            }, 
         });
 
         const result = await loadBoth(config as unknown as Config<App>, { env: {}, files: ['secret.txt/app.json', 'missing.json'] });
@@ -1725,9 +1812,11 @@ describe('keys named like inherited members', () => {
     });
 
     const createInherited = () => defineConfig<Inherited>({
-        toString: entry('configured', { env: 'TO_STRING' }),
-        hasOwnProperty: entry('own'),
-        section: { valueOf: entry('nested', { env: 'VALUE_OF' }) },
+        schema: {
+            toString: entry('configured', { env: 'TO_STRING' }),
+            hasOwnProperty: entry('own'),
+            section: { valueOf: entry('nested', { env: 'VALUE_OF' }) },
+        }, 
     });
 
     it('should keep the default when nothing supplies the key', async () => {
@@ -1760,13 +1849,16 @@ describe('keys named like inherited members', () => {
 
     it('should not take an inherited member for a supplied required key', async () => {
         const config = defineConfig<{ toString: string, section: { valueOf: string } }>({
-            toString: entry(undefined, {
-                default: '',
-                required: true,
-                env: 'TO_STRING',
-            }),
-            section: { valueOf: entry('', { required: true }) },
-        }, { groups: [['toString', 'section.valueOf']] });
+            schema: {
+                toString: entry(undefined, {
+                    default: '',
+                    required: true,
+                    env: 'TO_STRING',
+                }),
+                section: { valueOf: entry('', { required: true }) },
+            },
+            groups: [['toString', 'section.valueOf']], 
+        });
 
         const error = await failBoth(config, { env: {} });
 
@@ -1778,17 +1870,19 @@ describe('keys named like inherited members', () => {
 
     it('should resolve a key named like an inherited member from its own value', () => {
         const config = defineConfig<{ toString: string, label: string }, 'toString'>({
-            toString: {
-                validator: createValidator(z.string()),
-                description: 'A string.',
-                resolve: ({ value }) => (typeof value === 'string' ? value : 'resolved'),
-            },
-            label: {
-                validator: createValidator(z.string()),
-                description: 'A string.',
-                default: 'x',
-                resolve: ({ get }) => `label:${String(get('toString'))}`,
-            },
+            schema: {
+                toString: {
+                    validator: createValidator(z.string()),
+                    description: 'A string.',
+                    resolve: ({ value }) => (typeof value === 'string' ? value : 'resolved'),
+                },
+                label: {
+                    validator: createValidator(z.string()),
+                    description: 'A string.',
+                    default: 'x',
+                    resolve: ({ get }) => `label:${String(get('toString'))}`,
+                },
+            }, 
         });
 
         expect(config.loadSync({ env: {} }).data).toEqual({ toString: 'resolved', label: 'label:resolved' });
@@ -1798,16 +1892,18 @@ describe('keys named like inherited members', () => {
 describe('JSON Schema default isolation', () => {
     it('should not let a mutated export change the next load', () => {
         const config = defineConfig<{ tags: Record<string, string>, list: string[] }>({
-            tags: {
-                validator: createValidator(z.record(z.string(), z.string())),
-                description: 'Labels.',
-                default: { tier: 'free' },
-            },
-            list: {
-                validator: createValidator(z.array(z.string())),
-                description: 'A list.',
-                default: ['a'],
-            },
+            schema: {
+                tags: {
+                    validator: createValidator(z.record(z.string(), z.string())),
+                    description: 'Labels.',
+                    default: { tier: 'free' },
+                },
+                list: {
+                    validator: createValidator(z.array(z.string())),
+                    description: 'A list.',
+                    default: ['a'],
+                },
+            }, 
         });
 
         const document = config.toJSONSchema({ title: 'app' }) as { properties: Record<string, { default: any }> };
@@ -1858,18 +1954,20 @@ describe('result isolation', () => {
         const options = { deep: ['a'] };
 
         const config = defineConfig<Shared>({
-            list: {
-                validator: createValidator(z.array(z.string())),
-                description: 'A list.',
-                default: ['a'],
-            },
-            nested: defineSchema<Shared['nested']>({
-                options: {
-                    validator: (ctx) => ctx.value as Shared['nested']['options'],
-                    description: 'An options object.',
-                    default: options,
+            schema: {
+                list: {
+                    validator: createValidator(z.array(z.string())),
+                    description: 'A list.',
+                    default: ['a'],
                 },
-            }),
+                nested: defineSchema<Shared['nested']>({
+                    options: {
+                        validator: (ctx) => ctx.value as Shared['nested']['options'],
+                        description: 'An options object.',
+                        default: options,
+                    },
+                }),
+            }, 
         });
 
         const first = config.loadSync({ env: {} });
@@ -1890,11 +1988,13 @@ describe('result isolation', () => {
         const date = new Date(0);
 
         const config = defineConfig<{ since: Date }>({
-            since: {
-                validator: (ctx) => ctx.value as Date,
-                description: 'A date.',
-                default: date,
-            },
+            schema: {
+                since: {
+                    validator: (ctx) => ctx.value as Date,
+                    description: 'A date.',
+                    default: date,
+                },
+            }, 
         });
 
         expect(config.loadSync({ env: {} }).data.since).toBe(date);
@@ -1909,11 +2009,13 @@ describe('result isolation', () => {
         tree.list.push(tree.list);
 
         const config = defineConfig<Cyclic>({
-            tree: {
-                validator: (ctx) => ctx.value as Cyclic['tree'],
-                description: 'A self-referencing value.',
-                default: { list: [] },
-            },
+            schema: {
+                tree: {
+                    validator: (ctx) => ctx.value as Cyclic['tree'],
+                    description: 'A self-referencing value.',
+                    default: { list: [] },
+                },
+            }, 
         });
 
         const result = config.loadSync({
@@ -1947,11 +2049,13 @@ describe('toJSONSchema', () => {
 
 describe('async validators', () => {
     const config = defineConfig<{ name: string }>({
-        name: {
-            validator: async (ctx) => (ctx.value as string).toUpperCase(),
-            description: 'A name.',
-            default: 'default',
-        },
+        schema: {
+            name: {
+                validator: async (ctx) => (ctx.value as string).toUpperCase(),
+                description: 'A name.',
+                default: 'default',
+            },
+        }, 
     });
 
     it('should run in load', async () => {
