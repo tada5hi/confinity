@@ -14,6 +14,7 @@ import {
 import { createValidator } from '@validup/zod';
 import { z } from 'zod';
 import {
+    OptionsError,
     assertSchemaRequired,
     buildSchemaDefaults,
     defineSchema,
@@ -265,5 +266,78 @@ describe('a throwing `when` over a supplied key', () => {
         // the caller's own error, unchanged, so the supplied value is not in it
         expect(caught).toBe(failure);
         expect((caught as Error).message).not.toContain('supplied-value');
+    });
+});
+
+describe('isSupplied in `when`', () => {
+    type Mail = {
+        from: string,
+        smtp: { host: string, port: number },
+        smtpx: string
+    };
+
+    function createMail(path: string = 'smtp') {
+        return defineSchema<Mail>({
+            from: {
+                validator: createValidator(z.string()),
+                description: 'The sender.',
+                default: '',
+                required: { when: ({ isSupplied }) => isSupplied(path) },
+            },
+            smtp: defineSchema<Mail['smtp']>({
+                host: {
+                    validator: createValidator(z.string()),
+                    description: 'The host.',
+                    default: 'localhost',
+                },
+                port: {
+                    validator: createValidator(z.number()),
+                    description: 'The port.',
+                    default: 25,
+                },
+            }, { pathPrefix: 'mail.smtp' }),
+            smtpx: {
+                validator: createValidator(z.string()),
+                description: 'A key whose path only starts like the section.',
+                default: '',
+                path: 'mail.smtpx',
+            },
+        });
+    }
+
+    function missing(path: string, source: Record<string, unknown>) {
+        const schema = createMail(path);
+        const data = mergeSchemaData(schema, buildSchemaDefaults(schema), source as Partial<Mail>);
+
+        return findSchemaRequiredMissing(schema, data, { source: { overrides: source as Partial<Mail> } })
+            .map((item) => item.path);
+    }
+
+    it('should not take a default for supplied', () => {
+        expect(missing('mail.smtp.host', {})).toEqual([]);
+    });
+
+    it('should see an entry a source supplied, even with the default value', () => {
+        expect(missing('mail.smtp.host', { smtp: { host: 'localhost' } })).toEqual(['from']);
+        expect(missing('mail.smtp.host', { smtp: { port: 25 } })).toEqual([]);
+    });
+
+    it('should see a section when any entry below its path was supplied', () => {
+        expect(missing('mail.smtp', { smtp: { port: 587 } })).toEqual(['from']);
+        expect(missing('mail', { smtpx: 'a' })).toEqual(['from']);
+        expect(missing('mail.smtp', {})).toEqual([]);
+    });
+
+    it('should match a prefix by segment, not by character', () => {
+        expect(missing('mail.smtp', { smtpx: 'a' })).toEqual([]);
+    });
+
+    it('should refuse a path the schema does not declare', () => {
+        for (const path of ['mail.smt', 'mail.smtp.host.name', 'nope', '']) {
+            const error = catchError(() => missing(path, {}));
+
+            expect(error).toBeInstanceOf(OptionsError);
+            expect((error as Error).message).toContain(`"${path}"`);
+        }
     });
 });

@@ -29,11 +29,21 @@ export type SchemaResolveContext = {
 
 export type SchemaEntryResolver<V> = (ctx: SchemaResolveContext) => V;
 
-export type SchemaRequiredContext = Pick<SchemaResolveContext, 'get'>;
+export type SchemaRequiredContext = Pick<SchemaResolveContext, 'get'> & {
+    /**
+     * Whether a source (a file, the environment, an override) supplied the
+     * key at this absolute document path, or any key below it, so a section
+     * is asked for by its location (`isSupplied('smtp')`). A default never
+     * counts, which `get` cannot tell: it answers the merged value. A path
+     * the schema does not reach throws an `OptionsError`.
+     */
+    isSupplied: (path: string) => boolean
+};
 
 /**
  * `true` requires the key unconditionally; `when` decides per document, over
- * the same lazy path getter the resolve pass uses (e.g. production only).
+ * the same lazy path getter the resolve pass uses (e.g. production only) and
+ * over what the sources supplied (e.g. only with the rest of its section).
  */
 export type SchemaEntryRequired = true | {
     when: (ctx: SchemaRequiredContext) => boolean

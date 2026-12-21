@@ -6,8 +6,10 @@
  */
 
 import { NotSetError } from 'envix';
+import { OptionsError } from '../errors';
 import type {
     SchemaInput,
+    SchemaRequiredContext,
     SchemaRequiredMissing,
     SchemaRequiredOptions,
     SchemaRequiredSource,
@@ -23,19 +25,38 @@ import { createSchemaPresence } from './presence';
  * throws drops only its own key's check.
  */
 function isRequiredWhen(
-    when: (ctx: { get: (path: string) => unknown }) => boolean,
-    get: (path: string) => unknown,
+    when: (ctx: SchemaRequiredContext) => boolean,
+    ctx: SchemaRequiredContext,
     skipFailedWhen: boolean,
 ) : boolean {
     if (!skipFailedWhen) {
-        return when({ get });
+        return when(ctx);
     }
 
     try {
-        return when({ get });
+        return when(ctx);
     } catch {
         return false;
     }
+}
+
+/**
+ * `isSupplied` of the `when` context: the entry at a document path, or any
+ * entry below it, so a section is asked for by the path its keys share. A
+ * path is matched by segment, and one the schema does not reach throws.
+ */
+function createIsSupplied(keys: SchemaKey[], presence: SchemaPresence) : SchemaRequiredContext['isSupplied'] {
+    return (path) => {
+        const matches = keys.filter((key) => key.path === path || key.path.startsWith(`${path}.`));
+
+        if (matches.length === 0) {
+            throw new OptionsError(
+                `The config path "${path}" is neither a key of this schema nor the location of one, so \`isSupplied\` cannot answer for it.`,
+            );
+        }
+
+        return matches.some((key) => presence.isSupplied(key));
+    };
 }
 
 function collectMissing(
@@ -45,6 +66,7 @@ function collectMissing(
     skipFailedWhen: boolean,
 ) : SchemaRequiredMissing[] {
     const missing : SchemaRequiredMissing[] = [];
+    const ctx : SchemaRequiredContext = { get, isSupplied: createIsSupplied(keys, presence) };
 
     for (const key of keys) {
         const { entry, path } = key;
@@ -53,7 +75,7 @@ function collectMissing(
             continue;
         }
 
-        if (entry.required !== true && !isRequiredWhen(entry.required.when, get, skipFailedWhen)) {
+        if (entry.required !== true && !isRequiredWhen(entry.required.when, ctx, skipFailedWhen)) {
             continue;
         }
 
