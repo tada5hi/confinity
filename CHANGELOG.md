@@ -1,5 +1,21 @@
 # Changelog
 
+## [3.1.0](https://github.com/tada5hi/confinity/compare/v3.0.0...v3.1.0) (2026-12-21)
+
+
+### Features
+
+* add a rejectEmpty default to defineConfig ([b5e95f0](https://github.com/tada5hi/confinity/commit/b5e95f01a2d544f3b0560ff38480fa5dca0bc9ab))
+* add isSupplied to the required.when context ([26a9a0b](https://github.com/tada5hi/confinity/commit/26a9a0b10b37107512072e0d9da83aaccec4c46b))
+* let a config file be required ([015776b](https://github.com/tada5hi/confinity/commit/015776b39576d72f2726cc37e125196df97fae4e))
+
+
+### Bug Fixes
+
+* normalize the repository url in package.json ([dc3d5fa](https://github.com/tada5hi/confinity/commit/dc3d5fa424b5201be35568801ef307d9bdd788b2))
+* refuse a malformed files item and keep a declaration error of a when ([55030a7](https://github.com/tada5hi/confinity/commit/55030a764ea4d63b3abe5400d6759a0e4a8fc0d6))
+* skip prototype-reaching keys in findUnknownSchemaPaths ([fb09eb6](https://github.com/tada5hi/confinity/commit/fb09eb65d61446ae090c54f8b42f45b1c04966ae))
+
 ## [3.0.0](https://github.com/tada5hi/confinity/compare/v2.0.1...v3.0.0) (2026-12-21)
 
 
