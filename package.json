@@ -63,7 +63,7 @@
     },
     "homepage": "https://github.com/tada5hi/confinity#readme",
     "dependencies": {
-        "envix": "^2.0.1",
+        "envix": "^2.1.0",
         "locter": "^4.4.0",
         "validup": "^3.1.0"
     },

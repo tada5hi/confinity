@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { type Envix, InvalidValueError, envix } from 'envix';
+import { type IEnvix, InvalidValueError, envix } from 'envix';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
@@ -162,7 +162,7 @@ type RawValue = {
 function readRawValue(
     entry: SchemaEntryInput<any, any>,
     env: string,
-    source: Envix,
+    source: IEnvix,
     options: SchemaEnvReadOptions,
 ) : RawValue | undefined {
     const direct = source.read(env);
@@ -225,7 +225,7 @@ function readRawValue(
  */
 export function readSchemaEntryFromEnv<T, K extends keyof T>(
     entry: SchemaEntryInput<T, any>,
-    source: Envix = envix,
+    source: IEnvix = envix,
     options: SchemaEnvReadOptions = {},
 ) : T[K] | undefined {
     const reader = entry.env ? resolveSchemaEnvReader(entry) : undefined;

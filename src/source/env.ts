@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { type Envix, envix } from 'envix';
+import { type IEnvix, envix } from 'envix';
 import { isSchemaEntryInput } from '../entry/check';
 import { readSchemaEntryFromEnv } from '../entry/env';
 import type { SchemaEnvReadOptions } from '../entry/types';
@@ -23,7 +23,7 @@ import type { SchemaEnvFailure, SchemaEnvResult } from './types';
  */
 export function safeReadSchemaFromEnv<T>(
     schema: SchemaInput<T>,
-    source: Envix = envix,
+    source: IEnvix = envix,
     options: SchemaEnvReadOptions = {},
 ) : SchemaEnvResult<T> {
     const data : Record<string, unknown> = {};
@@ -82,7 +82,7 @@ export function safeReadSchemaFromEnv<T>(
  */
 export function readSchemaFromEnv<T>(
     schema: SchemaInput<T>,
-    source: Envix = envix,
+    source: IEnvix = envix,
     options: SchemaEnvReadOptions = {},
 ) : Partial<T> {
     const { data, failures } = safeReadSchemaFromEnv(schema, source, options);
