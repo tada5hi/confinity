@@ -2208,12 +2208,14 @@ describe('isSupplied in `when`', () => {
     });
 
     it('should take a set but unreadable variable for supplied', async () => {
-        const error = await failBoth(createMail('smtp.port'), { env: { SMTP_PORT: 'abc' } });
+        const error = await failBoth(createMail('smtp.port'), { env: { SMTP_PORT: 'unreadable-port' } });
 
         expect(error.issues.map((issue) => [issue.path, issue.code])).toEqual([
             ['smtp.port', 'env'],
             ['from', 'required'],
         ]);
+        expect(error.message).not.toContain('unreadable-port');
+        expect(JSON.stringify(error.issues)).not.toContain('unreadable-port');
     });
 
     it('should refuse a path the config does not declare, over a refused document too', async () => {
@@ -2378,15 +2380,17 @@ describe('a rejectEmpty default', () => {
         expect(Object.hasOwn(schema.plain, 'rejectEmpty')).toBe(false);
     });
 
-    it('should leave a blank variable to the lower sources without it', () => {
+    it('should leave a blank variable to the lower sources without it', async () => {
+        const env = {
+            NAME: '',
+            LABEL: '',
+            DB_USER: '',
+        };
+
         for (const config of [createService(), createService(false)]) {
-            expect(config.loadSync({
-                env: {
-                    NAME: '', 
-                    LABEL: '', 
-                    DB_USER: '', 
-                }, 
-            }).data).toEqual({
+            const result = await loadBoth(config, { env });
+
+            expect(result.data).toEqual({
                 name: 'service',
                 label: 'none',
                 plain: '',
