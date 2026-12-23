@@ -1,6 +1,6 @@
 {
     "name": "confinity",
-    "version": "3.1.1",
+    "version": "3.1.2",
     "type": "module",
     "description": "Declare a typed configuration once; load and validate it from files, environment variables and overrides.",
     "author": {

@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.2](https://github.com/tada5hi/confinity/compare/v3.1.1...v3.1.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps-dev:** bump es-toolkit from 1.53.0 to 1.54.0 ([#149](https://github.com/tada5hi/confinity/issues/149)) ([a72b41d](https://github.com/tada5hi/confinity/commit/a72b41dc6bc1c6d44a8b28293931db6c04179335))
+
 ## [3.1.1](https://github.com/tada5hi/confinity/compare/v3.1.0...v3.1.1) (2026-12-21)
 
 
