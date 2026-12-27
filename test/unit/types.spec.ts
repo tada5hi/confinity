@@ -182,6 +182,16 @@ function declarations() {
 
     // @ts-expect-error unlisted, the key may be a section, which has no `env`
     void section.prices.env;
+
+    // a resolver is handed its key's own type
+    defineConfig<App & { db: { host: string } }>({
+        schema: {
+            name: { ...text, resolve: ({ value }) => value?.toUpperCase() ?? '' },
+            // @ts-expect-error `value` is a number, not a string
+            port: { ...count, resolve: ({ value }) => value?.length ?? 0 },
+            db: { host: { ...text, resolve: ({ value }) => value?.trim() ?? '' } },
+        },
+    });
 }
 
 describe('declaration types', () => {

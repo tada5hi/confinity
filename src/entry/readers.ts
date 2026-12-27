@@ -23,6 +23,12 @@ const BOOLEAN_FALSE_VALUES = new Set(['false', 'f', '0', 'no', 'n', 'off']);
 export const readEnvString : SchemaEnvReader = (raw) => (raw || undefined);
 
 /**
+ * The string without surrounding whitespace. A blank one is skipped, the
+ * key keeps its default.
+ */
+export const readEnvStringTrimmed : SchemaEnvReader = (raw) => (raw.trim() || undefined);
+
+/**
  * Lenient boolean: only true/t/1 and false/f/0 (any case) are recognized,
  * anything else is silently skipped.
  */

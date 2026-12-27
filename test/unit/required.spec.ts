@@ -55,7 +55,7 @@ function createSchema() {
             description: 'The environment.',
             env: 'NODE_ENV',
             readEnv: readEnvString,
-            resolve: ({ value }) => (value as string | undefined) ?? 'development',
+            resolve: ({ value }) => value ?? 'development',
         },
         clientId: {
             validator: createValidator(z.string()),
