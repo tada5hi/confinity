@@ -165,6 +165,11 @@ export type ConfigLoadResult<T> = {
 export type ConfigJSONSchemaOptions = SchemaJSONSchemaOptions;
 
 export interface IConfig<T> {
+    /**
+     * The prepared copy of the declared schema, for reading only: it is
+     * checked, indexed and mounted once, at construction, so a change to it
+     * afterwards is not supported.
+     */
     readonly schema: SchemaInput<T>;
 
     /**
