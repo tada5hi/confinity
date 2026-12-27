@@ -93,4 +93,4 @@ confinity/
 ```
 
 - **ESM-only**: no CJS entry. Only `dist/` is published; `sideEffects: false`.
-- The public API is whatever `src/index.ts` re-exports. Files not re-exported by a directory barrel (`config/prepare.ts`, `entry/describe.ts`, `schema/walk/`, `source/getter.ts`, `utils/copy.ts`, `validation/presence/`) are internal, and the `entry/` and `schema/` barrels re-export selectively (`isSchemaEntryInput`, `isSchemaInput`, `SCHEMA_SYMBOL`), so `assertSchemaValue` and `SCHEMA_PREFIX_SYMBOL` stay internal too. `protected` members of `Config` are a subclassing surface, not part of the semver contract.
+- The public API is whatever `src/index.ts` re-exports. Files not re-exported by a directory barrel (`config/prepare.ts`, `entry/describe.ts`, `schema/walk/`, `source/getter.ts`, `utils/copy.ts`, `validation/presence/`) are internal, and the `entry/`, `schema/`, `source/` and `validation/` barrels re-export selectively, so `assertSchemaValue`, `SCHEMA_PREFIX_SYMBOL`, `readTree`, `findUnknownPaths`, `resolveData` and `findRequiredMissing` stay internal too. `protected` members of `Config` are a subclassing surface, not part of the semver contract.
