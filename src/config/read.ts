@@ -9,7 +9,6 @@ import { isModuleRecord, read, readSync } from 'locter';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import { types } from 'node:util';
 import { isObject } from 'validup';
 import { LoadError, OptionsError } from '../errors';
 import { sanitize } from '../utils/copy';
@@ -86,6 +85,14 @@ function resolveFiles(files: ConfigFiles, cwd: string = process.cwd()) : Resolve
 }
 
 /**
+ * A module namespace, by its tag, so the proxy locter's transpiling reader
+ * wraps one in counts too. Parsed data cannot carry the tag.
+ */
+function isModuleNamespace(value: unknown) : boolean {
+    return Object.prototype.toString.call(value) === '[object Module]';
+}
+
+/**
  * Keep what a reader returned as a document, if it holds one: a module's
  * default export is unwrapped, anything that is not an object is skipped,
  * and prototype-reaching keys are stripped.
@@ -95,7 +102,7 @@ function resolveFiles(files: ConfigFiles, cwd: string = process.cwd()) : Resolve
  * the presence of a `default` key: a data file may spell one itself.
  */
 function addDocument(documents: ConfigDocument[], file: string, raw: unknown) : void {
-    const data : unknown = isModuleRecord(raw) || types.isModuleNamespaceObject(raw) ?
+    const data : unknown = isModuleRecord(raw) || isModuleNamespace(raw) ?
         (raw as Record<string, unknown>).default :
         raw;
 
