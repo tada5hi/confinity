@@ -97,4 +97,20 @@ describe('the reload recipe', () => {
 
         expect(await readBoth()).toEqual([{ port: 2 }, { port: 2 }]);
     });
+
+    it.each(['mjs', 'cjs'])('should unwrap the default export of a JavaScript config (.%s)', async (extension) => {
+        const registry = new FormatRegistry({ module: { strategy: 'transpile', cache: false } });
+        const file = `app.${extension}`;
+
+        fs.writeFileSync(
+            path.join(dir, file),
+            extension === 'mjs' ? 'export default { port: 1 };\n' : 'module.exports = { port: 1 };\n',
+        );
+
+        const [document] = await readConfigFiles(file, { cwd: dir, read: (filePath) => registry.read(filePath) });
+        const [documentSync] = readConfigFilesSync(file, { cwd: dir, read: (filePath) => registry.readSync(filePath) });
+
+        expect(document?.data).toEqual({ port: 1 });
+        expect(documentSync?.data).toEqual({ port: 1 });
+    });
 });

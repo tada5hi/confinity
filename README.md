@@ -305,7 +305,7 @@ await config.load({ files: 'app.json', read });
 config.loadSync({ files: 'app.json', read: readSync });
 ```
 
-A module is loaded once per process, so a second load of an edited `.ts` file still sees the old one. To read TypeScript configs (and the TypeScript files they import) fresh every time, pass a [locter](https://github.com/tada5hi/locter) registry that transpiles without a cache; plain JavaScript modules stay cached by Node:
+A module is loaded once per process, so a second load of an edited `.ts` file still sees the old one. To read TypeScript configs (and the TypeScript files they import) fresh every time, pass a [locter](https://github.com/tada5hi/locter) registry that transpiles without a cache; plain JavaScript modules may stay cached:
 
 ```typescript
 import { FormatRegistry } from 'locter';
