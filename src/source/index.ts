@@ -13,7 +13,7 @@
 
 export * from './defaults';
 export * from './env';
-export * from './file';
+export { findUnknownSchemaPaths, readSchemaFromFileTree } from './file';
 export * from './merge';
-export * from './resolve';
+export { resolveSchemaData } from './resolve';
 export * from './types';

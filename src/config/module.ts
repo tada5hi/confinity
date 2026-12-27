@@ -19,9 +19,9 @@ import type { SchemaKey } from '../schema/walk';
 import { indexSchema } from '../schema/walk';
 import { buildSchemaDefaults } from '../source/defaults';
 import { safeReadSchemaFromEnv } from '../source/env';
-import { findUnknownSchemaPaths, readSchemaFromFileTree } from '../source/file';
+import { findUnknownPaths, readTree } from '../source/file';
 import { mergeSchemaData } from '../source/merge';
-import { resolveSchemaData } from '../source/resolve';
+import { resolveData } from '../source/resolve';
 import type { SchemaEnvFailure } from '../source/types';
 import { mountSchema } from '../validation/module';
 import { createSchemaPresence, findSchemaGroupMissing } from '../validation/presence';
@@ -244,8 +244,10 @@ export class Config<T> implements IConfig<T> {
     }
 
     /**
-     * Read and merge every source. The file documents are already read, so
-     * this is the part `load` and `loadSync` share ahead of validation.
+     * Read and merge every source. The file documents are already read (and
+     * sanitized, by `readConfigFiles`), so this is the part `load` and
+     * `loadSync` share ahead of validation. The constructor indexed the
+     * schema, so the internal passes that take that as given are used.
      *
      * A variable that cannot be read is an issue, not a throw: it is
      * reported next to whatever validation finds.
@@ -259,11 +261,11 @@ export class Config<T> implements IConfig<T> {
 
         const file = mergeSchemaData(
             this.schema,
-            ...documents.map((document) => readSchemaFromFileTree(document.data, this.schema)),
+            ...documents.map((document) => readTree(document.data, this.schema)),
         );
 
         const unknownKeys = new Set(
-            documents.flatMap((document) => findUnknownSchemaPaths(document.data, this.schema)),
+            documents.flatMap((document) => findUnknownPaths(document.data, this.keys)),
         );
 
         const env = safeReadSchemaFromEnv(this.schema, toEnvix(options.env), { cwd });
@@ -334,7 +336,7 @@ export class Config<T> implements IConfig<T> {
         // one of them may well throw: that failure says nothing new, so only
         // that key's check is dropped. An unreadable variable alone leaves a
         // validated document behind, so a `condition` throwing over it propagates.
-        for (const missing of findRequiredMissing(this.schema, data, presence, !result.success)) {
+        for (const missing of findRequiredMissing(this.schema, this.keys, data, presence, !result.success)) {
             issues.push({
                 ...missing,
                 code: 'required',
@@ -355,7 +357,7 @@ export class Config<T> implements IConfig<T> {
         }
 
         return {
-            data: copy(resolveSchemaData(this.schema, data)) as T,
+            data: copy(resolveData(this.schema, data)) as T,
             files: sources.files,
             unknownKeys: sources.unknownKeys,
         };

@@ -7,6 +7,7 @@
 
 import { isObject } from 'validup';
 import type { SchemaInput } from '../schema/types';
+import type { SchemaKey } from '../schema/walk';
 import { indexSchema, visitSchema } from '../schema/walk';
 import { isUnsafeKey, sanitize } from '../utils/copy';
 
@@ -56,7 +57,11 @@ export function readSchemaFromFileTree<T>(
     return readTree(sanitize(tree), schema);
 }
 
-function readTree<T>(
+/**
+ * {@link readSchemaFromFileTree} over a tree that is already sanitized and a
+ * schema already checked for colliding paths. Internal.
+ */
+export function readTree<T>(
     tree: Record<string, unknown>,
     schema: SchemaInput<T>,
 ) : Partial<T> {
@@ -108,10 +113,14 @@ export function findUnknownSchemaPaths<T>(
 ) : string[] {
     const keys = indexSchema(schema);
 
-    if (!isObject(tree)) {
-        return [];
-    }
+    return isObject(tree) ? findUnknownPaths(tree, keys) : [];
+}
 
+/**
+ * {@link findUnknownSchemaPaths} over the keys of an already indexed schema.
+ * Internal.
+ */
+export function findUnknownPaths(tree: Record<string, unknown>, keys: SchemaKey[]) : string[] {
     // every location the schema reads from, plus the locations walked
     // through on the way there
     const claimed = new Set<string>();

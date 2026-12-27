@@ -123,23 +123,22 @@ export function findSchemaRequiredMissing<T>(
     data: Partial<T>,
     options: SchemaRequiredOptions<T>,
 ) : SchemaRequiredMissing[] {
-    return findRequiredMissing(schema, data, createSchemaPresence(options.source), false);
+    return findRequiredMissing(schema, indexSchema(schema), data, createSchemaPresence(options.source), false);
 }
 
 /**
- * {@link findSchemaRequiredMissing} over a given presence, optionally
+ * {@link findSchemaRequiredMissing} over the schema's indexed keys and a given presence, optionally
  * dropping only the check of a key whose `condition` throws (over a document
  * validation refused, which says nothing new) while every other key is still
  * checked. Internal.
  */
 export function findRequiredMissing<T>(
     schema: SchemaInput<T>,
+    keys: SchemaKey[],
     data: Partial<T>,
     presence: SchemaPresence,
     skipFailedCondition: boolean,
 ) : SchemaRequiredMissing[] {
-    const keys = indexSchema(schema);
-
     const { get } = createSchemaPathGetter(schema, data);
 
     return collectMissing(keys, presence, get, skipFailedCondition);
