@@ -1269,6 +1269,52 @@ describe('*_FILE', () => {
         ]);
     });
 
+    describe('with rejectEmpty', () => {
+        const config = defineConfig<{ secret: string }>({
+            schema: {
+                secret: {
+                    validator: createValidator(z.string()),
+                    description: 'A secret.',
+                    default: 'insecure-default',
+                    env: 'SECRET',
+                    envFile: true,
+                    rejectEmpty: true,
+                },
+            },
+        });
+
+        it.each(['', '  '])('should refuse a set but blank *_FILE variable (%j)', async (value) => {
+            const error = await failBoth(config, { env: { SECRET_FILE: value } });
+
+            expect(error.issues).toEqual([
+                {
+                    path: 'secret',
+                    env: 'SECRET',
+                    code: 'env',
+                    message: 'The environment variable SECRET_FILE is set but blank.',
+                },
+            ]);
+        });
+
+        it('should ignore a blank *_FILE variable next to a set direct one', async () => {
+            const result = await loadBoth(config, { env: { SECRET: 'direct', SECRET_FILE: '' } });
+
+            expect(result.data.secret).toEqual('direct');
+        });
+
+        it('should ignore a blank direct variable next to a set *_FILE one', async () => {
+            const result = await loadBoth(config, { env: { SECRET: '', SECRET_FILE: 'secret.txt' } });
+
+            expect(result.data.secret).toEqual('file-secret-value');
+        });
+
+        it('should name the direct variable when both are blank', async () => {
+            const error = await failBoth(config, { env: { SECRET: '', SECRET_FILE: '' } });
+
+            expect(error.issues.map((issue) => issue.message)).toEqual(['The environment variable SECRET is set but blank.']);
+        });
+    });
+
     it('should name the *_FILE variable when the file content is refused', async () => {
         const config = defineConfig<{ port: number }>({
             schema: {
