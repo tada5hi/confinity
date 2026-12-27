@@ -34,8 +34,8 @@ import type { Schema, SchemaDefineOptions } from './types';
  *
  * The parameter type is the exhaustiveness guard: a key of `T` with no entry
  * fails the build here, at the declaration. The cost is that the return type
- * is the declared `Schema<T, D, E>` rather than the argument's literal type,
- * so `T`, `D` and `E` are supplied explicitly at every call site. Inferring
+ * is the declared `Schema<T, D, E, L>` rather than the argument's literal type,
+ * so `T`, `D`, `E` and `L` are supplied explicitly at every call site. Inferring
  * them instead collapses `E` to `string` and reconstructs `T` structurally,
  * which the nested sections of a composed document then reject.
  */
@@ -43,10 +43,11 @@ export function defineSchema<
     T,
     D extends keyof T = never,
     E extends string = string,
+    L extends keyof T = never,
 >(
-    schema: Schema<T, D, E>,
+    schema: Schema<T, D, E, L>,
     options: SchemaDefineOptions = {},
-) : Schema<T, D, E> {
+) : Schema<T, D, E, L> {
     // configurable, so declaring the same object twice is a no-op rather
     // than a TypeError, so a schema can be declared again wherever it is reused.
     Object.defineProperty(schema, SCHEMA_SYMBOL, {
@@ -63,7 +64,7 @@ export function defineSchema<
             configurable: true,
         });
 
-        const keys = Object.keys(schema) as (keyof Schema<T, D, E>)[];
+        const keys = Object.keys(schema) as (keyof Schema<T, D, E, L>)[];
 
         for (const key of keys) {
             const entry = schema[key];
