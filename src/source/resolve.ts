@@ -32,6 +32,14 @@ export function resolveSchemaData<T>(
 ) : Partial<T> {
     indexSchema(schema);
 
+    return resolveData(schema, data);
+}
+
+/**
+ * {@link resolveSchemaData} over a schema already checked for colliding
+ * paths. Internal.
+ */
+export function resolveData<T>(schema: SchemaInput<T>, data: Partial<T>) : Partial<T> {
     const {
         output,
         paths,
