@@ -51,8 +51,9 @@ export type ConfigDefineOptions<
     T,
     D extends keyof T = never,
     E extends string = string,
+    L extends keyof T = never,
 > = Omit<ConfigOptions<T>, 'schema'> & {
-    schema: Schema<T, D, E>
+    schema: Schema<T, D, E, L>
 };
 
 /**

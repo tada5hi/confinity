@@ -172,15 +172,22 @@ type IsSchema<V> = [V] extends [readonly any[]] ?
 /**
  * `-?` strips the optional modifier an optional key would otherwise carry
  * over: every key needs an entry, derived or not.
+ *
+ * `L` lists the keys whose value is an object but which are one entry (a
+ * leaf), never a section: typed as a `SchemaEntry` alone, its fields can be
+ * read without narrowing. Like `D`, it names keys of this level only.
  */
 export type Schema<
     T,
     D extends keyof T = never,
     E extends string = string,
+    L extends keyof T = never,
 > = {
-    [K in keyof T]-?: IsSchema<T[K]> extends true ?
-        SchemaEntry<T, K, D, E> | Schema<T[K], never, E> :
-        SchemaEntry<T, K, D, E>
+    [K in keyof T]-?: K extends L ?
+        SchemaEntry<T, K, D, E> :
+        IsSchema<T[K]> extends true ?
+            SchemaEntry<T, K, D, E> | Schema<T[K], never, E> :
+            SchemaEntry<T, K, D, E>
 };
 
 /**

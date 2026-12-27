@@ -16,12 +16,14 @@ import type { ConfigDefineOptions, ConfigOptions } from './types';
  * object: it is declared here, and an entry in it without a `path` reads
  * from under the key the section is nested at (see `Config`). The
  * parameter type is the exhaustiveness guard, so `T` (and the derived keys
- * `D`, the variable names `E`) are supplied explicitly.
+ * `D`, the variable names `E`, the object-valued keys `L` that are one
+ * entry) are supplied explicitly.
  */
 export function defineConfig<
     T,
     D extends keyof T = never,
     E extends string = string,
->(options: ConfigDefineOptions<T, D, E>) : Config<T> {
+    L extends keyof T = never,
+>(options: ConfigDefineOptions<T, D, E, L>) : Config<T> {
     return new Config<T>(options as ConfigOptions<T>);
 }

@@ -8,7 +8,7 @@
 import { createValidator } from '@validup/zod';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { defineConfig, readEnvString } from '../../src';
+import { defineConfig, defineSchema, readEnvString } from '../../src';
 
 /**
  * Type-level guarantees of the declaration shape. `npm run typecheck`
@@ -141,6 +141,47 @@ function declarations() {
             },
         }, 
     });
+
+    // an object-valued key listed in L is one entry, so its fields are readable
+    type Shop = { port: number, prices: { a?: number, b?: number } };
+
+    const prices = {
+        validator: createValidator(z.object({ a: z.number().optional(), b: z.number().optional() })),
+        description: 'The prices.',
+        default: {},
+    };
+
+    const shop = defineSchema<Shop, never, string, 'prices'>({
+        port: count,
+        prices: {
+            ...prices,
+            env: 'PRICES',
+            readEnv: readEnvString,
+        },
+    });
+
+    const { env } = shop.prices;
+    const anyEnv : string | undefined = shop['port' as keyof Shop].env;
+
+    void env;
+    void anyEnv;
+
+    defineConfig<Shop, never, string, 'prices'>({ schema: shop });
+    defineConfig<Shop>({ schema: shop });
+
+    defineConfig<Shop, never, string, 'prices'>({
+        schema: {
+            port: count,
+            // @ts-expect-error a key listed in L is no section
+            prices: { a: count, b: count },
+        },
+    });
+
+    // the control: unlisted, the same key may be a section
+    const section = defineSchema<{ prices: { a: number } }>({ prices: { a: count } });
+
+    // @ts-expect-error unlisted, the key may be a section, which has no `env`
+    void section.prices.env;
 }
 
 describe('declaration types', () => {
