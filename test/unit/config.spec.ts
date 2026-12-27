@@ -1356,6 +1356,7 @@ describe('readEnvJSONOrString in a load', () => {
 
         expect(invalid.issues.map((issue) => issue.code)).toEqual(['invalid']);
         expect(invalid.message).not.toContain('s3cret');
+        expect(JSON.stringify(invalid.issues)).not.toContain('s3cret');
         expect(blank.issues.map((issue) => issue.code)).toEqual(['env']);
     });
 });
