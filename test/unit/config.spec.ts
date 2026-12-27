@@ -39,6 +39,7 @@ import {
     readConfigFiles,
     readConfigFilesSync,
     readEnvJSON,
+    readEnvJSONOrString,
     readSchemaEntryFromEnv,
     readSchemaFromEnv,
     resolveSchemaEnvNames,
@@ -1332,6 +1333,30 @@ describe('*_FILE', () => {
 
         expect(error.issues[0]?.message).toEqual('The environment variable PORT_FILE must be a number.');
         expect(error.message).not.toContain('file-secret-value');
+    });
+});
+
+describe('readEnvJSONOrString in a load', () => {
+    const config = defineConfig<{ prices: Record<string, number> }>({
+        schema: {
+            prices: {
+                validator: createValidator(z.record(z.string(), z.number())),
+                description: 'The prices.',
+                default: {},
+                env: 'PRICES',
+                readEnv: readEnvJSONOrString,
+                rejectEmpty: true,
+            },
+        },
+    });
+
+    it('should tell a value that is no JSON apart from a blank one', async () => {
+        const invalid = await failBoth(config, { env: { PRICES: '{"s3cret"' } });
+        const blank = await failBoth(config, { env: { PRICES: ' ' } });
+
+        expect(invalid.issues.map((issue) => issue.code)).toEqual(['invalid']);
+        expect(invalid.message).not.toContain('s3cret');
+        expect(blank.issues.map((issue) => issue.code)).toEqual(['env']);
     });
 });
 

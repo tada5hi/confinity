@@ -143,3 +143,23 @@ export const readEnvJSON : SchemaEnvReader = (raw, name) => {
         });
     }
 };
+
+/**
+ * A JSON document like {@link readEnvJSON}, but a set value that does not
+ * parse is handed on as written, so the entry's validator refuses it like
+ * any other wrong value: a load reports it as `invalid`, where the `env`
+ * issue of {@link readEnvJSON} reads the same as the one of a blank variable
+ * under `rejectEmpty`. For a key whose validator accepts no bare string.
+ * Returns `undefined` when the var is blank.
+ */
+export const readEnvJSONOrString : SchemaEnvReader = (raw) => {
+    if (raw.trim().length === 0) {
+        return undefined;
+    }
+
+    try {
+        return JSON.parse(raw);
+    } catch {
+        return raw;
+    }
+};
