@@ -8,6 +8,7 @@
 import { createValidator } from '@validup/zod';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import type { Schema, SchemaEntry } from '../../src';
 import { defineConfig, defineSchema, readEnvString } from '../../src';
 
 /**
@@ -192,6 +193,30 @@ function declarations() {
             db: { host: { ...text, resolve: ({ value }) => value?.trim() ?? '' } },
         },
     });
+
+    // a typed resolver keeps an entry usable for a key of a wider type
+    type Base = { name: string, port: number };
+
+    const base = {
+        name: { ...text, resolve: ({ value }) => value ?? '' },
+        port: count,
+    } satisfies Pick<Schema<Base>, 'name' | 'port'>;
+
+    defineSchema<{ name?: string, port: number | string }>(base);
+
+    const narrow = defineSchema<{ name: 'a' | 'b', port: number }>({
+        name: {
+            validator: createValidator(z.enum(['a', 'b'])), 
+            description: 'A name.', 
+            default: 'a', 
+        },
+        port: count,
+    });
+
+    const wide : Schema<Base> = narrow;
+    const entry : SchemaEntry<{ other: string | undefined }, 'other'> = wide.name;
+
+    void entry;
 }
 
 describe('declaration types', () => {

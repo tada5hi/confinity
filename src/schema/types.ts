@@ -25,7 +25,14 @@ export type SchemaResolveContext<V = unknown> = {
     get: (path: string) => unknown,
 };
 
-export type SchemaEntryResolver<V> = (ctx: SchemaResolveContext<V>) => V;
+/**
+ * Spelled as a method, whose parameter TypeScript compares bivariantly: a
+ * plain function type would make `V` invariant, so an entry of a `string`
+ * key could no longer be used for a `string | undefined` one.
+ */
+export type SchemaEntryResolver<V> = {
+    bivarianceHack(ctx: SchemaResolveContext<V>): V
+}['bivarianceHack'];
 
 export type SchemaRequiredContext = Pick<SchemaResolveContext, 'get'> & {
     /**
@@ -200,9 +207,7 @@ export type SchemaEntryInput<T, K extends keyof T> = {
     default?: T[K] | (() => T[K]),
     env?: string,
     readEnv?: SchemaEnvReader,
-    // `any`: threading T[K] through this shape too pushes the comparison
-    // of a strict schema with it past TS's depth limit
-    resolve?: SchemaEntryResolver<any>,
+    resolve?: SchemaEntryResolver<T[K]>,
     required?: SchemaEntryRequired,
     rejectEmpty?: boolean,
     envFile?: boolean
