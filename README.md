@@ -161,6 +161,16 @@ const result = config.loadSync({
 | `overrides` | `DeepPartial<T>`                   | none                  | Values set in code, shaped like the config.                                 |
 | `read`      | `Reader` / `ReaderSync`            | locter's              | Parses a file: async on `load()`, synchronous on `loadSync()`.              |
 
+The environment is read unless you say otherwise, so a load from code alone passes an empty one. That also validates a set of values, or a single key declared as a config of its own; an override of `undefined` is not set, while `null` is a value like any other:
+
+```typescript
+config.loadSync({ env: {}, overrides });                  // defaults and overrides only
+
+const port = defineConfig<{ port: number }>({ schema: { port: portEntry } });
+
+port.loadSync({ overrides: { port: options.port } }).data.port; // the option, else PORT, else the default
+```
+
 ## 🧾 Declaring Keys
 
 `defineConfig<T, D, E, L>({ schema, groups?, rejectEmpty? })` takes one object; its `schema` holds one entry per key of `T`. The type is the completeness check: a key of `T` without an entry fails the build. `D` lists the root keys that carry no `default` (they are derived by `resolve`, or left unset until a source supplies them); `E` optionally narrows the environment variable names; `L` lists the root keys whose value is an object but which are one entry, see [Nested Sections](#-nested-sections). `D` applies to root keys only: a key in a nested section always declares a `default`, see [Nested Sections](#-nested-sections).
@@ -295,6 +305,17 @@ await config.load({ files: 'app.json', read });
 config.loadSync({ files: 'app.json', read: readSync });
 ```
 
+A module is loaded once per process, so a second load of an edited `.ts` file still sees the old one. To read TypeScript configs (and the TypeScript files they import) fresh every time, pass a [locter](https://github.com/tada5hi/locter) registry that transpiles without a cache; plain JavaScript modules stay cached by Node:
+
+```typescript
+import { FormatRegistry } from 'locter';
+
+const registry = new FormatRegistry({ module: { strategy: 'transpile', cache: false } });
+
+await config.load({ files: 'app.config.ts', read: (filePath) => registry.read(filePath) });
+config.loadSync({ files: 'app.config.ts', read: (filePath) => registry.readSync(filePath) });
+```
+
 `readConfigFiles` / `readConfigFilesSync` are that file step on its own, for a caller that needs the whole document and not only the keys a schema declares (to hand a section to another tool, say). They follow the same rules and answer one `{ file, data }` per file that exists and holds an object:
 
 ```typescript
@@ -319,6 +340,7 @@ Anything else (a bare validator function, no `type`, a list of types, an object 
 | Reader                | Reads                                                                              |
 |-----------------------|------------------------------------------------------------------------------------|
 | `readEnvString`       | The string; an empty one is skipped.                                               |
+| `readEnvStringTrimmed` | The string without surrounding whitespace; a blank one is skipped.                |
 | `readEnvInt`          | A plain decimal integer. Anything else (`1h`, `0x10`, `1e3`) is reported.          |
 | `readEnvNumber`       | A decimal number, exponent notation included (`1.5`, `-2`, `1e3`). Anything else (`1.5x`, `0x10`, `Infinity`) is reported. |
 | `readEnvBoolStrict`   | `true`/`t`/`1`/`yes`/`y`/`on` and `false`/`f`/`0`/`no`/`n`/`off`, any case. Anything else is reported. |
@@ -345,7 +367,7 @@ Setting both `DB_PASSWORD` and `DB_PASSWORD_FILE` (neither blank), or naming a f
 
 ## 🧮 Derived Keys: `resolve`
 
-`resolve` runs over the merged, validated document. `value` is what the sources produced for the key, and `get(path)` reads any other key by its absolute document path, resolving it first if it derives too:
+`resolve` runs over the merged, validated document. `value` is what the sources produced for the key, typed as the key's own type or `undefined`, and `get(path)` reads any other key by its absolute document path, resolving it first if it derives too:
 
 ```typescript
 publicUrl: {
