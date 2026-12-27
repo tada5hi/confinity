@@ -163,7 +163,7 @@ const result = config.loadSync({
 
 ## 🧾 Declaring Keys
 
-`defineConfig<T, D, E>({ schema, groups?, rejectEmpty? })` takes one object; its `schema` holds one entry per key of `T`. The type is the completeness check: a key of `T` without an entry fails the build. `D` lists the root keys that carry no `default` (they are derived by `resolve`, or left unset until a source supplies them); `E` optionally narrows the environment variable names. `D` applies to root keys only: a key in a nested section always declares a `default`, see [Nested Sections](#-nested-sections).
+`defineConfig<T, D, E, L>({ schema, groups?, rejectEmpty? })` takes one object; its `schema` holds one entry per key of `T`. The type is the completeness check: a key of `T` without an entry fails the build. `D` lists the root keys that carry no `default` (they are derived by `resolve`, or left unset until a source supplies them); `E` optionally narrows the environment variable names; `L` lists the root keys whose value is an object but which are one entry, see [Nested Sections](#-nested-sections). `D` applies to root keys only: a key in a nested section always declares a `default`, see [Nested Sections](#-nested-sections).
 
 | Field         | Type                                      | Description                                                                 |
 |---------------|-------------------------------------------|-----------------------------------------------------------------------------|
@@ -180,7 +180,7 @@ const result = config.loadSync({
 
 Next to the `schema`, the object holds what spans keys: `groups` (`string[][]`), keys set all together or not at all, by document path, see [Groups](#-groups); and `rejectEmpty` (`boolean`), the default for every entry that reads a variable, which an entry overrides with its own `rejectEmpty`. Files, the working directory and the reader belong to a load, not to the declaration.
 
-A declaration that can never work throws an `OptionsError` in `defineConfig`: an option other than `schema` and `groups`, an `env` no reader can be inferred for, `envFile` without `env`, a group path the config does not declare, a group of fewer than two paths.
+A declaration that can never work throws an `OptionsError` in `defineConfig`: an option other than `schema`, `groups` and `rejectEmpty`, an `env` no reader can be inferred for, `envFile` without `env`, a group path the config does not declare, a group of fewer than two paths.
 
 ## 🧩 Nested Sections
 
@@ -243,7 +243,7 @@ const config = defineConfig<{ db: Db }>({
 });
 ```
 
-An object is an entry when it has a validup `validator` and a string `description`; every other plain object is a section. A key whose *value* is an object (a connection options object, say) is therefore declared as one entry with an object validator, and stays one. An object that spells only half an entry (a validator without a description, or the reverse) throws an `OptionsError` naming its location. An entry that spells its own `path` keeps it.
+An object is an entry when it has a validup `validator` and a string `description`; every other plain object is a section. A key whose *value* is an object (a connection options object, say) is therefore declared as one entry with an object validator, and stays one. Its type admits both forms, so code that reads the entry's fields off a declared schema lists the key in `L`, which types it as an entry alone: `defineSchema<AppConfig, never, string, 'prices'>({ … }).prices.env`. Like `D`, `L` names root keys only. An object that spells only half an entry (a validator without a description, or the reverse) throws an `OptionsError` naming its location. An entry that spells its own `path` keeps it.
 
 A section object can be shared: `defineConfig` copies what it places and does not write into the objects it is given, so the same object nested under `primary` and under `replica` reads `primary.*` and `replica.*`.
 
@@ -325,6 +325,7 @@ Anything else (a bare validator function, no `type`, a list of types, an object 
 | `readEnvBool`         | `true`/`t`/`1` and `false`/`f`/`0`, any case. Anything else is skipped.             |
 | `readEnvArray`        | A comma-separated list of trimmed entries; an empty list is skipped.               |
 | `readEnvJSON`         | A JSON document, for a structured key. One that does not parse is reported.        |
+| `readEnvJSONOrString` | A JSON document, else the untrimmed string, for the validator to refuse (reported as `invalid`, not `env`). |
 | `readEnvBoolOrString` | A boolean word as a boolean, anything else as the string.                          |
 | `readEnvRaw`          | The untrimmed string.                                                              |
 
@@ -340,7 +341,7 @@ An entry with `envFile: true` also answers to `<env>_FILE`. Set and not blank, i
 DB_PASSWORD_FILE=/run/secrets/db_password node server.mjs
 ```
 
-Setting both `DB_PASSWORD` and `DB_PASSWORD_FILE` (neither blank), or naming a file that cannot be read, is reported, and so is a blank file under `rejectEmpty: true`. A value read from a file counts as supplied for `required` and groups.
+Setting both `DB_PASSWORD` and `DB_PASSWORD_FILE` (neither blank), or naming a file that cannot be read, is reported, and so are a blank file and a set but blank `DB_PASSWORD_FILE` under `rejectEmpty: true` (without it, a blank `*_FILE` variable counts as not set). When one of the two variables is blank and the other is not, the blank one is ignored. A value read from a file counts as supplied for `required` and groups.
 
 ## 🧮 Derived Keys: `resolve`
 

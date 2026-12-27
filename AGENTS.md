@@ -36,10 +36,10 @@ npm run lint           # eslint (flat config, incl. agent-doc rules)  (lint:fix 
 
 One entry point, `src/index.ts`, re-exporting `config/`, `entry/`, `errors/`, `json-schema/`, `schema/`, `source/` and `validation/`:
 
-- `defineConfig<T, D, E>({ schema, groups?, rejectEmpty? })` / `Config` — the configuration: `load`, `loadSync`, `toJSONSchema`, `schema`; `readConfigFiles` / `readConfigFilesSync` are its file step on its own
-- `defineSchema<T, D, E>(schema, { pathPrefix? })` — declares a section for the bare passes, or places one elsewhere than under its key; `SCHEMA_SYMBOL` is its marker
+- `defineConfig<T, D, E, L>({ schema, groups?, rejectEmpty? })` / `Config` — the configuration: `load`, `loadSync`, `toJSONSchema`, `schema`; `readConfigFiles` / `readConfigFilesSync` are its file step on its own
+- `defineSchema<T, D, E, L>(schema, { pathPrefix? })` — declares a section for the bare passes, or places one elsewhere than under its key; `SCHEMA_SYMBOL` is its marker
 - `ConfinityError` + `ConfigError` (carries `issues: ConfigIssue[]`) / `OptionsError` / `LoadError`
-- The env readers (`readEnvString`, `readEnvInt`, `readEnvNumber`, `readEnvBool`, `readEnvBoolStrict`, `readEnvArray`, `readEnvJSON`, `readEnvBoolOrString`, `readEnvRaw`) and the single-key functions (`readSchemaEntryFromEnv`, `resolveSchemaEnvReader`, `resolveSchemaEnvNames`, `assertSchemaEntryEnv`, `isSchemaEntryInput`)
+- The env readers (`readEnvString`, `readEnvInt`, `readEnvNumber`, `readEnvBool`, `readEnvBoolStrict`, `readEnvArray`, `readEnvJSON`, `readEnvJSONOrString`, `readEnvBoolOrString`, `readEnvRaw`) and the single-key functions (`readSchemaEntryFromEnv`, `resolveSchemaEnvReader`, `resolveSchemaEnvNames`, `assertSchemaEntryEnv`, `isSchemaEntryInput`)
 - The whole-schema passes (`buildSchemaDefaults`, `readSchemaFromFileTree`, `findUnknownSchemaPaths`, `readSchemaFromEnv`, `safeReadSchemaFromEnv`, `mergeSchemaData`, `resolveSchemaData`, `mountSchema`, `findSchemaRequiredMissing`, `assertSchemaRequired`, `buildSchemaJSONSchema`) and the section guard `isSchemaInput`
 - Types: `Schema`, `SchemaEntry`, `SchemaInput`, `SchemaEntryInput`, `ConfigOptions`, `ConfigDefineOptions`, `ConfigLoadOptions`, `ConfigLoadSyncOptions`, `ConfigLoadResult`, `ConfigFile`, `ConfigFiles`, `Reader`, `ReaderSync`, `IConfig`, …
 
