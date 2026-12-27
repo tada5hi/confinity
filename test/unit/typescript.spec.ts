@@ -78,7 +78,7 @@ describe('the reload recipe', () => {
 
     function write(port: number) {
         fs.writeFileSync(path.join(dir, 'port.ts'), `export const port : number = ${port};\n`);
-        fs.writeFileSync(path.join(dir, 'app.ts'), 'import { port } from \'./port.ts\';\n\nexport default { port };\n');
+        fs.writeFileSync(path.join(dir, 'app.ts'), `import { port } from './port.ts';\n\nexport default { port, own: ${port} };\n`);
     }
 
     it('should read an edited TypeScript config and its imports fresh', async () => {
@@ -91,11 +91,11 @@ describe('the reload recipe', () => {
 
         write(1);
 
-        expect(await readBoth()).toEqual([{ port: 1 }, { port: 1 }]);
+        expect(await readBoth()).toEqual([{ port: 1, own: 1 }, { port: 1, own: 1 }]);
 
         write(2);
 
-        expect(await readBoth()).toEqual([{ port: 2 }, { port: 2 }]);
+        expect(await readBoth()).toEqual([{ port: 2, own: 2 }, { port: 2, own: 2 }]);
     });
 
     it.each(['mjs', 'cjs'])('should unwrap the default export of a JavaScript config (.%s)', async (extension) => {
