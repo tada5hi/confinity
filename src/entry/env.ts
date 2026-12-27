@@ -158,7 +158,9 @@ type RawValue = {
  * The raw value of an entry's variable, or the content of the file its
  * `*_FILE` variable names (one trailing line break removed, since an editor
  * or `echo` appends one a secret does not contain). The file is read
- * synchronously: a secret file is a few bytes.
+ * synchronously: a secret file is a few bytes. A blank `*_FILE` counts as
+ * not set, unless the entry declares `rejectEmpty` and the variable itself
+ * is unset: then the blank value is answered, for the caller to refuse.
  */
 function readRawValue(
     entry: SchemaEntryInput<any, any>,
@@ -196,6 +198,11 @@ function readRawValue(
                 });
             }
         }
+
+        // the mistake `rejectEmpty` reports, unless the variable itself says something
+        if (entry.rejectEmpty && typeof file === 'string' && typeof direct !== 'string') {
+            return { name: fileEnv, value: file };
+        }
     }
 
     return typeof direct === 'string' ? { name: env, value: direct } : undefined;
@@ -220,7 +227,9 @@ function readRawValue(
  *
  * An entry declaring `rejectEmpty: true` refuses a set but blank (empty or
  * whitespace-only) value instead, with envix's `InvalidValueError` naming
- * the variable in `keys`, before its reader runs.
+ * the variable in `keys`, before its reader runs. That includes a blank
+ * `<env>_FILE`; of the two variables, a blank one is ignored when the other
+ * is not blank.
  *
  * Whatever the reader answers is returned without the prototype-reaching
  * keys `__proto__`, `constructor` and `prototype`, at every depth of a
