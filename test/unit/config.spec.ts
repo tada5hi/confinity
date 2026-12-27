@@ -1336,6 +1336,27 @@ describe('*_FILE', () => {
     });
 });
 
+describe('a config of one key', () => {
+    const config = defineConfig<{ port: number }>({
+        schema: {
+            port: {
+                validator: createValidator(z.number().int()),
+                description: 'A port.',
+                default: 3000,
+                env: 'PORT',
+            },
+        },
+    });
+
+    it('should answer the override, else the variable, else the default', async () => {
+        const env = { PORT: '4000' };
+
+        expect((await loadBoth(config, { env, overrides: { port: 5000 } })).data.port).toEqual(5000);
+        expect((await loadBoth(config, { env, overrides: { port: undefined } })).data.port).toEqual(4000);
+        expect((await loadBoth(config, { env: {}, overrides: { port: undefined } })).data.port).toEqual(3000);
+    });
+});
+
 describe('readEnvJSONOrString in a load', () => {
     const config = defineConfig<{ prices: Record<string, number> }>({
         schema: {
