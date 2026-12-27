@@ -78,7 +78,7 @@ A v2 file `project.server.conf` holding `port=4010` was answered under `server`.
 
 Behaviours worth checking in your own code:
 
-- A **v2 `get` fallback chain** (`getSync('server.db.host') ?? getSync('db.host')`) becomes a `resolve` on the more specific key, which reads the other one by its document path: `resolve: ({ value, get }) => (value ?? get('db.host')) as string` (`value` and `get()` are `unknown`). `get` reaches keys, not sections.
+- A **v2 `get` fallback chain** (`getSync('server.db.host') ?? getSync('db.host')`) becomes a `resolve` on the more specific key, which reads the other one by its document path: `resolve: ({ value, get }) => value ?? get('db.host') as string` (`get()` is `unknown`). `get` reaches keys, not sections.
 - **Values are validated.** A value v2 passed through (a port given as the string `"4010"` in a JSON file) is now refused unless its validator accepts it; environment variables are parsed by their reader first.
 - **Unknown keys are not errors.** They are listed in `result.unknownKeys`; report them if you want them reported.
 
