@@ -1,5 +1,27 @@
 # Changelog
 
+## [3.2.0](https://github.com/tada5hi/confinity/compare/v3.1.1...v3.2.0) (2026-12-27)
+
+
+### Features
+
+* add readEnvJSONOrString, which leaves a value that is no JSON to the validator ([75fbfb3](https://github.com/tada5hi/confinity/commit/75fbfb31bd6e3ec6da44c0e5151ce9a1abda02b0))
+* type the value a resolver is handed and add readEnvStringTrimmed ([5be6727](https://github.com/tada5hi/confinity/commit/5be67278d2a1a24bbf1f1834d90bc27cadf07303))
+
+
+### Bug Fixes
+
+* **deps-dev:** bump es-toolkit from 1.53.0 to 1.54.0 ([#149](https://github.com/tada5hi/confinity/issues/149)) ([a72b41d](https://github.com/tada5hi/confinity/commit/a72b41dc6bc1c6d44a8b28293931db6c04179335))
+* refuse a blank *_FILE variable for an entry declaring rejectEmpty ([f482d67](https://github.com/tada5hi/confinity/commit/f482d67dfe42cc1601f8838358a565e91302d6ef))
+* **types:** keep an entry with a resolver usable for a key of a wider type ([313b434](https://github.com/tada5hi/confinity/commit/313b434e2b4752bbf48afa43b6322afdcc48d367))
+* **types:** let a schema list its object-valued keys that are one entry ([a72897c](https://github.com/tada5hi/confinity/commit/a72897ce27613e640b0d25808d80db5ffbda33af))
+* unwrap the default export of a module a transpiling locter registry read ([c604826](https://github.com/tada5hi/confinity/commit/c6048266fec940640a25d998e0d62fabb220f2c3))
+
+
+### Performance Improvements
+
+* index the schema once and sanitize a document once per load ([ce82d3b](https://github.com/tada5hi/confinity/commit/ce82d3bc70174c736cd299e901a13a121ae6c422))
+
 ## [3.1.1](https://github.com/tada5hi/confinity/compare/v3.1.0...v3.1.1) (2026-12-21)
 
 
