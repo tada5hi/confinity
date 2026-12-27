@@ -926,7 +926,7 @@ describe('combined error', () => {
                 url: {
                     validator: createValidator(z.string()),
                     description: 'A url.',
-                    resolve: ({ value, get }) => (value as string | undefined) ?? `http://${get('host') as string}`,
+                    resolve: ({ value, get }) => value ?? `http://${get('host') as string}`,
                 },
             }, 
         });

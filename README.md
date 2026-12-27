@@ -352,7 +352,7 @@ publicUrl: {
     validator: createValidator(z.string()),
     description: 'The URL the service is reached at.',
     env: 'PUBLIC_URL',
-    resolve: ({ value, get }) => (value as string | undefined) ?? `http://localhost:${get('port')}`,
+    resolve: ({ value, get }) => value ?? `http://localhost:${get('port')}`,
 },
 ```
 

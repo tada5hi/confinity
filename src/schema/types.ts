@@ -9,16 +9,14 @@ import type { Validator, ValidatorFn } from 'validup';
 
 export type SchemaEnvReader = (raw: string, name: string) => unknown;
 
-export type SchemaResolveContext = {
+export type SchemaResolveContext<V = unknown> = {
     /**
-     * What defaults, the file and the environment produced for this key.
-     * Deliberately `unknown` rather than `T[K]`: the context is referenced
-     * from both entry shapes, and threading the key's type through both
-     * pushes the comparison past TS's depth limit. The RETURN type still
-     * carries it, which is the half that catches a resolver producing the
-     * wrong thing.
+     * What defaults, the file, the environment and the overrides produced
+     * for this key; undefined when none of them did. `load` has validated
+     * it, except where a `condition` runs the resolver over a document
+     * validation refused. `resolveSchemaData` takes it as it is given.
      */
-    value: unknown,
+    value: V | undefined,
     /**
      * Any other key of the document, by its absolute dotted path. Resolved on
      * demand, so the declaration order of a schema never matters; a
@@ -27,7 +25,7 @@ export type SchemaResolveContext = {
     get: (path: string) => unknown,
 };
 
-export type SchemaEntryResolver<V> = (ctx: SchemaResolveContext) => V;
+export type SchemaEntryResolver<V> = (ctx: SchemaResolveContext<V>) => V;
 
 export type SchemaRequiredContext = Pick<SchemaResolveContext, 'get'> & {
     /**
@@ -202,7 +200,9 @@ export type SchemaEntryInput<T, K extends keyof T> = {
     default?: T[K] | (() => T[K]),
     env?: string,
     readEnv?: SchemaEnvReader,
-    resolve?: SchemaEntryResolver<T[K]>,
+    // `any`: threading T[K] through this shape too pushes the comparison
+    // of a strict schema with it past TS's depth limit
+    resolve?: SchemaEntryResolver<any>,
     required?: SchemaEntryRequired,
     rejectEmpty?: boolean,
     envFile?: boolean

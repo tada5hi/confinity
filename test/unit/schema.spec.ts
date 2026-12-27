@@ -35,6 +35,7 @@ import {
     readEnvJSONOrString,
     readEnvNumber,
     readEnvString,
+    readEnvStringTrimmed,
     readSchemaEntryFromEnv,
     readSchemaFromEnv,
     readSchemaFromFileTree,
@@ -95,7 +96,7 @@ const SCHEMA : SchemaInput<Fixture> = {
             validator: createValidator(z.string()),
             description: 'The address this listener binds.',
             default: '',
-            resolve: ({ value, get }) => (value as string) || get('host') as string,
+            resolve: ({ value, get }) => value || get('host') as string,
         },
     }, { pathPrefix: 'server.core' }),
     adminConsole: defineSchema( {
@@ -110,7 +111,7 @@ const SCHEMA : SchemaInput<Fixture> = {
             default: '',
             env: 'ADMIN_CONSOLE_HOST',
             readEnv: readEnvString,
-            resolve: ({ value, get }) => (value as string) || get('host') as string,
+            resolve: ({ value, get }) => value || get('host') as string,
         },
     }, { pathPrefix: 'server.adminConsole' }),
 };
@@ -316,6 +317,25 @@ describe('readEnvBoolStrict', () => {
 });
 
 describe('buildSchemaDefaults', () => {
+    it('should keep the cycle of a self-referencing array through the merge and resolve passes', () => {
+        const tree : unknown[] = ['leaf'];
+
+        tree.push(tree);
+
+        const schema = defineSchema<{ tree: unknown[] }>({
+            tree: {
+                validator: (ctx) => ctx.value as unknown[],
+                description: 'A tree.',
+                default: tree,
+            },
+        });
+
+        const data = resolveSchemaData(schema, mergeSchemaData(schema, buildSchemaDefaults(schema)));
+
+        expect(data.tree).not.toBe(tree);
+        expect(data.tree?.[1]).toBe(data.tree);
+    });
+
     it('should build a default per key, sections included', () => {
         expect(buildSchemaDefaults(SCHEMA)).toEqual({
             trustedOrigins: [],
@@ -504,6 +524,14 @@ describe('readEnvBoolOrString', () => {
 
     it('should pass a connection string through', () => {
         expect(readEnvBoolOrString('redis://127.0.0.1', 'REDIS')).toEqual('redis://127.0.0.1');
+    });
+});
+
+describe('readEnvStringTrimmed', () => {
+    it('should trim the value and skip a blank one', () => {
+        expect(readEnvStringTrimmed(' a b\n', 'NAME')).toEqual('a b');
+        expect(readEnvStringTrimmed('', 'NAME')).toBeUndefined();
+        expect(readEnvStringTrimmed('  ', 'NAME')).toBeUndefined();
     });
 });
 
