@@ -32,6 +32,7 @@ import {
     readEnvBoolStrict,
     readEnvInt,
     readEnvJSON,
+    readEnvJSONOrString,
     readEnvNumber,
     readEnvString,
     readSchemaEntryFromEnv,
@@ -516,6 +517,18 @@ describe('readEnvJSON', () => {
     it('should refuse a value that does not parse, naming the variable but not the value', () => {
         expect(() => readEnvJSON('{"token":"s3cret"', 'POLICY_ENDPOINTS')).toThrow(/POLICY_ENDPOINTS/);
         expect(() => readEnvJSON('{"token":"s3cret"', 'POLICY_ENDPOINTS')).not.toThrow(/s3cret/);
+    });
+});
+
+describe('readEnvJSONOrString', () => {
+    it('should skip a blank value and parse a document', () => {
+        expect(readEnvJSONOrString('  ', 'PRICES')).toBeUndefined();
+        expect(readEnvJSONOrString('{"a":1}', 'PRICES')).toEqual({ a: 1 });
+        expect(readEnvJSONOrString('null', 'PRICES')).toBeNull();
+    });
+
+    it('should hand a value that does not parse on as written', () => {
+        expect(readEnvJSONOrString(' {"a":1 ', 'PRICES')).toEqual(' {"a":1 ');
     });
 });
 
