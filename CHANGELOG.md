@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.1](https://github.com/tada5hi/confinity/compare/v3.2.0...v3.2.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deps-dev:** bump minimatch from 11.0.10 to 11.0.31 ([#155](https://github.com/tada5hi/confinity/issues/155)) ([29163e9](https://github.com/tada5hi/confinity/commit/29163e988c5ecece12e9f7a90a027b926cf0c9ab))
+
 ## [3.2.0](https://github.com/tada5hi/confinity/compare/v3.1.1...v3.2.0) (2026-12-27)
 
 
